@@ -1,0 +1,15 @@
+{
+  "name": "GymCats",
+  "short_name": "GymCats",
+  "description": "Gestão de treinos, evolução e nutrição",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121016",
+  "theme_color": "#7c4dff",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "./assets/avatars/cat-dumbbell.png", "sizes": "320x320", "type": "image/png", "purpose": "any" }
+  ]
+}

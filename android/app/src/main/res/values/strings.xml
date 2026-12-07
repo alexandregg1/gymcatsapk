@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GymCats</string>
+    <string name="title_activity_main">GymCats</string>
+    <string name="package_name">app.gymcats.workout</string>
+    <string name="custom_url_scheme">app.gymcats.workout</string>
+</resources>

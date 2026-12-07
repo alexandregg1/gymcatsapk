@@ -1,0 +1,13 @@
+{
+  "appId": "app.gymcats.workout",
+  "appName": "GymCats",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#121016"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#7c4dff"
+    }
+  }
+}
