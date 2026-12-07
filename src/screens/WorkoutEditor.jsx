@@ -3,7 +3,7 @@ import { useStore } from '../lib/store.jsx';
 import { uid, WEEKDAYS_LETTER, WEEKDAYS_SHORT } from '../lib/date.js';
 import { MUSCLES, MUSCLE_KEYS, EXERCISE_LIBRARY, guessMuscle } from '../lib/muscles.js';
 import { extractText, parseWorkoutText } from '../lib/importer.js';
-import { navigate } from '../lib/router.js';
+import { navigate, goBack } from '../lib/router.js';
 import { toast } from '../components/UI.jsx';
 import { IChevL, ITrash, IPlus, IUpload } from '../components/Icons.jsx';
 
@@ -17,7 +17,7 @@ export default function WorkoutEditor({ id, mode }) {
   const [idx, setIdx] = useState(0);
   const importing = mode === 'import' && !existing && drafts.length === 0;
 
-  const back = () => (history.length > 1 ? history.back() : navigate('treinos'));
+  const back = () => goBack('treinos');
 
   const setDraft = (fn) => setDrafts((list) => list.map((w, i) => (i === idx ? fn(structuredClone(w)) : w)));
 

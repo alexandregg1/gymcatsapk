@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { registerBackHandler } from '../lib/router.js';
 
 export function Sheet({ title, onClose, children, footer }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', onKey);
+    const unregBack = registerBackHandler(() => onClose?.());
     document.body.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', onKey);
+      unregBack();
       document.body.style.overflow = '';
     };
   }, [onClose]);

@@ -6,12 +6,14 @@ import { Progress, Ring, Sheet, toast, fmtNum } from '../components/UI.jsx';
 import { startSession } from '../lib/session.js';
 import { navigate } from '../lib/router.js';
 import { syncSteps, isNativeHealth } from '../lib/googleHealth.js';
+import StreakShareModal from '../components/StreakShareModal.jsx';
 
 export default function Home({ onPlus }) {
   const { data, update, user } = useStore();
   const today = todayKey();
   const [sel, setSel] = useState(today);
   const [pick, setPick] = useState(0);
+  const [showStreak, setShowStreak] = useState(false);
   const week = weekOf(new Date());
   const streak = computeStreak(data.logs);
   const trained = new Set(data.logs.map((l) => l.date));
@@ -27,10 +29,10 @@ export default function Home({ onPlus }) {
       <header className="topbar">
         <img className="logo" src="./assets/logo-gymcat.png" alt="GymCats" />
         <div className="row" style={{ gap: 8 }}>
-          <span className="streak" title={`${streak} dia(s) seguidos treinando`}>
+          <button type="button" className="streak" onClick={() => setShowStreak(true)} title={`${streak} dia(s) seguidos treinando — toque para ver marcos`}>
             <Flame active={streak > 0} />
             {streak}
-          </span>
+          </button>
           <button className="avatar-btn" onClick={() => navigate('config')} aria-label="Perfil e configurações">
             <img className="avatar pixel" src={avatarUrl(user.avatar)} alt="" />
           </button>
@@ -119,6 +121,7 @@ export default function Home({ onPlus }) {
 
       <WaterCard />
       <StepsCard />
+      {showStreak && <StreakShareModal streak={streak} onClose={() => setShowStreak(false)} />}
     </>
   );
 }

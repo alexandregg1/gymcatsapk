@@ -30,6 +30,10 @@ export const IRefresh = (p) => <S {...p}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h
 export const ITimer = (p) => <S {...p}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M9 2h6" /></S>;
 export const IShare = (p) => <S {...p}><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></S>;
 export const IDownload = (p) => <S {...p}><path d="M12 4v11" /><path d="m7 11 5 5 5-5" /><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" /></S>;
+export const ICardio = (p) => <S {...p}><path d="M3 12h4l2.5-6 4 12 2.5-6H21" /></S>;
+export const IPause = (p) => <S {...p}><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></S>;
+export const IStop = (p) => <S {...p}><rect x="6" y="6" width="12" height="12" rx="2" /></S>;
+export const ILock = (p) => <S {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></S>;
 
 /** Foguinho roxo da sequência */
 export const Flame = ({ active = true, ...p }) => (

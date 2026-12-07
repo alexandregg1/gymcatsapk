@@ -24,6 +24,7 @@ export const defaultData = () => ({
     calorieGoal: 2000,
     stepGoal: 8000,
     cupSize: 250,
+    weightKg: 70,
     notifications: {
       enabled: false,
       workoutTime: '08:00',
@@ -37,6 +38,7 @@ export const defaultData = () => ({
   },
   workouts: [],
   logs: [],
+  cardioLogs: [],
   water: {},
   steps: {},
   meals: {},
@@ -233,5 +235,14 @@ export const logsInRange = (logs, days) => {
 };
 
 export const sortByDate = (arr) => [...arr].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+/** Peso atual do usuário (última medição registrada ou peso padrão nas configurações) */
+export function latestWeightKg(data) {
+  const list = sortByDate(data?.measurements || []);
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].weight != null && +list[i].weight > 0) return +list[i].weight;
+  }
+  return +data?.settings?.weightKg || 70;
+}
 
 export { fromKey };
