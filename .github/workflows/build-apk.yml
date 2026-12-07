@@ -34,46 +34,29 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Decode Keystore (se configurado nos Secrets)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: Build APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/gymcats.keystore
-
-      - name: Build Signed Release APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-        working-directory: android
-        env:
-          KEYSTORE_PATH: ${{ github.workspace }}/android/app/gymcats.keystore
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          cd android
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          ./gradlew assembleRelease
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/gymcats.keystore
+            export KEYSTORE_PATH="$PWD/app/gymcats.keystore"
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/GymCats.apk"
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/GymCats.apk"
+          fi
 
-      - name: Build Debug APK (fallback sem keystore)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
-        working-directory: android
-        run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload Signed APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: GymCats-APK
-          path: android/app/build/outputs/apk/release/app-release.apk
-          retention-days: 30
-
-      - name: Upload Debug APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: GymCats-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: GymCats.apk
           retention-days: 30
