@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStore, MEALS, mealsOn, nutritionTotals } from '../lib/store.jsx';
 import { todayKey, toKey, fromKey, addDays, fmtLong, uid } from '../lib/date.js';
 import { FOODS, scaleFood } from '../lib/foods.js';
+import { analyzeMealPhoto } from '../lib/foodVision.js';
 import { Ring, Sheet, Progress, toast, fmtNum } from '../components/UI.jsx';
-import { IChevL, IChevR, IPlus, ITrash, ISettings } from '../components/Icons.jsx';
+import { IChevL, IChevR, IPlus, ITrash, ISettings, ICamera } from '../components/Icons.jsx';
 import { WaterCard } from './Home.jsx';
 
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -12,6 +13,7 @@ export default function Nutrition() {
   const { data, update } = useStore();
   const [day, setDay] = useState(todayKey());
   const [adding, setAdding] = useState(null); // chave da refeição
+  const [photoMeal, setPhotoMeal] = useState(null); // chave da refeição para análise por foto
   const [goals, setGoals] = useState(false);
   const meals = mealsOn(data, day);
   const totals = nutritionTotals(meals);
@@ -73,7 +75,10 @@ export default function Nutrition() {
                   <div className="muted tiny">{fmtNum(kcal)} kcal</div>
                 </div>
               </div>
-              <button className="btn ghost sm" onClick={() => setAdding(m.key)}><IPlus width="14" height="14" /> Adicionar</button>
+              <div className="row" style={{ gap: 6 }}>
+                <button className="icon-btn" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }} onClick={() => setPhotoMeal(m.key)} aria-label={`Foto em ${m.label}`} title="Registrar por foto (IA)"><ICamera /></button>
+                <button className="btn ghost sm" onClick={() => setAdding(m.key)}><IPlus width="14" height="14" /> Adicionar</button>
+              </div>
             </div>
             {items.map((f) => (
               <div className="list-item" key={f.id}>
@@ -93,7 +98,8 @@ export default function Nutrition() {
 
       <WaterCard dateKey={day} />
 
-      {adding && <AddFood meal={adding} day={day} onClose={() => setAdding(null)} />}
+      {adding && <AddFood meal={adding} day={day} onClose={() => setAdding(null)} onPhoto={() => { const m = adding; setAdding(null); setPhotoMeal(m); }} />}
+      {photoMeal && <PhotoFoodSheet meal={photoMeal} day={day} onClose={() => setPhotoMeal(null)} />}
       {goals && <GoalsSheet onClose={() => setGoals(false)} />}
     </>
   );
@@ -106,7 +112,7 @@ const Macro = ({ label, v, g }) => (
   </div>
 );
 
-function AddFood({ meal, day, onClose }) {
+function AddFood({ meal, day, onClose, onPhoto }) {
   const { data, update } = useStore();
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState(null);
@@ -176,9 +182,10 @@ function AddFood({ meal, day, onClose }) {
   return (
     <Sheet title={`Adicionar em ${label}`} onClose={onClose}>
       <input className="input" placeholder="Buscar alimento (ex.: frango, arroz)" value={q} onChange={(e) => setQ(e.target.value)} autoFocus style={{ marginBottom: 10 }} />
-      <button className="btn ghost block sm" style={{ marginBottom: 10 }} onClick={() => setCustom({ name: q, kcal: '', qty: '', protein: '', carbs: '', fat: '' })}>
-        + Criar alimento personalizado
-      </button>
+      <div className="grid2" style={{ marginBottom: 10, gap: 8 }}>
+        <button className="btn ghost sm" onClick={onPhoto}><ICamera width="15" height="15" /> Por foto (IA)</button>
+        <button className="btn ghost sm" onClick={() => setCustom({ name: q, kcal: '', qty: '', protein: '', carbs: '', fat: '' })}>+ Personalizado</button>
+      </div>
       {!q && recents.length > 0 && (
         <>
           <p className="small muted" style={{ fontWeight: 700, margin: '6px 0' }}>Recentes</p>
@@ -198,6 +205,156 @@ function AddFood({ meal, day, onClose }) {
         </div>
       ))}
       {q && !results.length && <div className="empty small">Nada encontrado. Crie um alimento personalizado.</div>}
+    </Sheet>
+  );
+}
+
+function PhotoFoodSheet({ meal, day, onClose }) {
+  const { data, update } = useStore();
+  const label = MEALS.find((m) => m.key === meal).label;
+  const savedKey = data.settings.geminiApiKey || '';
+  const [apiKeyInput, setApiKeyInput] = useState(savedKey);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [result, setResult] = useState(null); // { items, note, previewUrl }
+  const camRef = useRef();
+  const galRef = useRef();
+
+  const saveKey = () => {
+    const k = apiKeyInput.trim();
+    if (!k) return toast('Cole sua chave da API do Gemini');
+    update((d) => { d.settings.geminiApiKey = k; });
+    toast('Chave Gemini salva!');
+  };
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    setBusy(true);
+    try {
+      const res = await analyzeMealPhoto(file, savedKey);
+      setResult(res);
+      if (!res.items.length) setErr(res.note || 'Nenhum alimento identificado na foto.');
+    } catch (ex) {
+      setErr(ex.message || 'Falha ao analisar a foto');
+    }
+    setBusy(false);
+  };
+
+  const setItem = (i, k, val) => setResult((r) => ({
+    ...r,
+    items: r.items.map((it, idx) => (idx === i ? { ...it, [k]: val } : it)),
+  }));
+
+  const removeItem = (i) => setResult((r) => ({ ...r, items: r.items.filter((_, idx) => idx !== i) }));
+
+  const confirmAdd = () => {
+    const valid = (result?.items || [])
+      .filter((it) => String(it.name || '').trim())
+      .map((it) => ({
+        id: uid(),
+        name: String(it.name).trim(),
+        qty: +it.qty || null,
+        kcal: Math.max(0, Math.round(+it.kcal || 0)),
+        protein: Math.max(0, +it.protein || 0),
+        carbs: Math.max(0, +it.carbs || 0),
+        fat: Math.max(0, +it.fat || 0),
+      }));
+    if (!valid.length) return toast('Adicione ao menos um alimento');
+    update((d) => {
+      d.meals[day] = d.meals[day] || {};
+      d.meals[day][meal] = [...(d.meals[day][meal] || []), ...valid];
+    });
+    toast(`${valid.length} alimento(s) adicionado(s) em ${label} 📷`);
+    onClose();
+  };
+
+  const totalKcal = (result?.items || []).reduce((s, it) => s + (+it.kcal || 0), 0);
+
+  if (!savedKey) {
+    return (
+      <Sheet title={`Foto · ${label}`} onClose={onClose}>
+        <p className="small muted" style={{ marginBottom: 12 }}>
+          Para identificar alimentos e macros pela foto, cole sua chave gratuita do <b>Google Gemini</b> (cada usuário usa sua própria chave):
+        </p>
+        <label className="field">
+          <span>Chave da API Gemini</span>
+          <input className="input" type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="AIzaSy..." autoFocus />
+        </label>
+        <button className="btn block" onClick={saveKey}>Salvar chave e continuar</button>
+        <details style={{ marginTop: 12 }}>
+          <summary className="small link">Como pegar minha chave gratuita?</summary>
+          <ol className="small muted" style={{ paddingLeft: 18, marginBottom: 0 }}>
+            <li>Acesse <b>aistudio.google.com/apikey</b> com sua conta Google.</li>
+            <li>Toque em <b>Criar chave de API</b> (Create API key).</li>
+            <li>Copie a chave que começa com <code>AIza...</code> e cole acima.</li>
+          </ol>
+        </details>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet title={`Foto · ${label}`} onClose={onClose}>
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={handleFile} />
+      <input ref={galRef} type="file" accept="image/*" hidden onChange={handleFile} />
+
+      {!result && (
+        <div className="center" style={{ padding: '10px 0 6px' }}>
+          <div style={{ fontSize: 44, marginBottom: 8 }}>🍽️</div>
+          <p className="small muted" style={{ marginBottom: 14 }}>
+            {busy ? 'Analisando sua refeição com Gemini…' : 'Tire uma foto do prato ou escolha da galeria para estimar calorias e macros.'}
+          </p>
+          <div className="grid2" style={{ gap: 8 }}>
+            <button className="btn" disabled={busy} onClick={() => camRef.current.click()}><ICamera width="17" height="17" /> Tirar foto</button>
+            <button className="btn ghost" disabled={busy} onClick={() => galRef.current.click()}>Galeria</button>
+          </div>
+        </div>
+      )}
+
+      {err && <p className="small" style={{ color: 'var(--danger)', marginTop: 10 }}>{err}</p>}
+
+      {result && (
+        <>
+          {result.previewUrl && (
+            <img src={result.previewUrl} alt="Refeição" style={{ width: '100%', maxHeight: 190, objectFit: 'cover', borderRadius: 14, marginBottom: 10 }} />
+          )}
+          {result.note && <p className="tiny muted" style={{ marginBottom: 10 }}>{result.note}</p>}
+
+          {result.items.map((it, i) => (
+            <div className="ex-edit" key={i}>
+              <div className="row" style={{ gap: 6, marginBottom: 6 }}>
+                <input className="input sm" value={it.name} style={{ flex: 1 }} onChange={(e) => setItem(i, 'name', e.target.value)} />
+                <button className="icon-btn plain" onClick={() => removeItem(i)} aria-label="Remover"><ITrash /></button>
+              </div>
+              <div className="grid2" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
+                {[['qty', 'g'], ['kcal', 'kcal'], ['protein', 'P'], ['carbs', 'C'], ['fat', 'G']].map(([k, lbl]) => (
+                  <label key={k}>
+                    <span className="tiny muted" style={{ display: 'block', marginBottom: 2 }}>{lbl}</span>
+                    <input className="input sm" type="number" inputMode="decimal" value={it[k]} style={{ padding: '6px 5px', fontSize: 13 }} onChange={(e) => setItem(i, k, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {result.items.length > 0 && (
+            <div className="row between small" style={{ margin: '10px 0 12px', fontWeight: 700 }}>
+              <span>Total estimado</span>
+              <span style={{ color: 'var(--primary)' }}>{fmtNum(totalKcal)} kcal</span>
+            </div>
+          )}
+
+          <div className="stack">
+            {result.items.length > 0 && (
+              <button className="btn block" onClick={confirmAdd}>Adicionar {result.items.length} item(ns) em {label}</button>
+            )}
+            <button className="btn outline block" disabled={busy} onClick={() => { setResult(null); setErr(''); }}>Tirar outra foto</button>
+          </div>
+        </>
+      )}
     </Sheet>
   );
 }

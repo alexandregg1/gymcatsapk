@@ -25,6 +25,7 @@ export const defaultData = () => ({
     stepGoal: 8000,
     cupSize: 250,
     weightKg: 70,
+    geminiApiKey: '',
     notifications: {
       enabled: false,
       workoutTime: '08:00',

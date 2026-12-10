@@ -34,6 +34,7 @@ export const ICardio = (p) => <S {...p}><path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
 export const IPause = (p) => <S {...p}><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></S>;
 export const IStop = (p) => <S {...p}><rect x="6" y="6" width="12" height="12" rx="2" /></S>;
 export const ILock = (p) => <S {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></S>;
+export const ICamera = (p) => <S {...p}><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z" /><circle cx="12" cy="13" r="3.5" /></S>;
 
 /** Foguinho roxo da sequência */
 export const Flame = ({ active = true, ...p }) => (

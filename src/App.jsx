@@ -14,14 +14,44 @@ import Session from './screens/Session.jsx';
 import WorkoutShare from './screens/WorkoutShare.jsx';
 import Settings from './screens/Settings.jsx';
 import { useReminders } from './lib/notifications.js';
+import { syncStepsSilent, isNativeHealth } from './lib/googleHealth.js';
+import { todayKey } from './lib/date.js';
 import { parseRoute, recordRoute, installHardwareBack } from './lib/router.js';
 
 export { navigate } from './lib/router.js';
 
 export default function App() {
-  const { user, data } = useStore();
+  const { user, data, update } = useStore();
   const [route, setRoute] = useState(parseRoute);
   const [sheet, setSheet] = useState(false);
+
+  // Sincroniza passos do Health Connect (inclui Samsung Health) automaticamente ao abrir/voltar ao app
+  useEffect(() => {
+    if (!user || !data || !isNativeHealth()) return;
+    let lastRun = 0;
+    const syncNow = async () => {
+      if (Date.now() - lastRun < 60_000) return;
+      lastRun = Date.now();
+      const steps = await syncStepsSilent();
+      if (steps != null) {
+        const k = todayKey();
+        update((d) => {
+          d.steps[k] = Math.max(d.steps[k] || 0, steps);
+          d.settings.google.connected = true;
+          d.settings.google.lastSync = Date.now();
+        });
+      }
+    };
+    syncNow();
+    const onVisible = () => { if (!document.hidden) syncNow(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', syncNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', syncNow);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   useEffect(() => {
     const on = () => {

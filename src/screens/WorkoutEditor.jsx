@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../lib/store.jsx';
 import { uid, WEEKDAYS_LETTER, WEEKDAYS_SHORT } from '../lib/date.js';
 import { MUSCLES, MUSCLE_KEYS, EXERCISE_LIBRARY, guessMuscle } from '../lib/muscles.js';
-import { extractText, parseWorkoutText } from '../lib/importer.js';
+import { extractText, parseWorkoutText, WORKOUT_TITLE_PRESETS } from '../lib/importer.js';
 import { navigate, goBack } from '../lib/router.js';
 import { toast } from '../components/UI.jsx';
 import { IChevL, ITrash, IPlus, IUpload } from '../components/Icons.jsx';
@@ -92,8 +92,15 @@ function WorkoutForm({ w, setW, onRemoveDraft }) {
       <div className="card">
         <label className="field">
           <span>Nome do treino</span>
-          <input className="input" value={w.name} placeholder="Ex.: Treino A – Peito e Tríceps" onChange={(e) => setW((x) => ({ ...x, name: e.target.value }))} />
+          <input className="input" value={w.name} placeholder="Ex.: Upper, Push, Superiores ou Treino A" onChange={(e) => setW((x) => ({ ...x, name: e.target.value }))} />
         </label>
+        <div className="chips" style={{ marginBottom: 12 }}>
+          {WORKOUT_TITLE_PRESETS.map((preset) => (
+            <button key={preset} type="button" className={`chip ${w.name === preset ? 'active' : ''}`} style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setW((x) => ({ ...x, name: preset }))}>
+              {preset}
+            </button>
+          ))}
+        </div>
         <div className="field" style={{ marginBottom: 0 }}>
           <span>Dias da semana</span>
           <div className="weekday-picker">
@@ -151,16 +158,17 @@ function WorkoutForm({ w, setW, onRemoveDraft }) {
   );
 }
 
-const SAMPLE = `Treino A - Peito e Tríceps (Segunda)
+const SAMPLE = `Upper – Superiores (Segunda)
 Supino reto 4x10 40kg
-Supino inclinado halteres 3x12
-Crucifixo 3x12
-Tríceps corda 4x12 60s
-
-Treino B - Costas e Bíceps (Quarta)
 Puxada frontal 4x10
-Remada baixa 3x12
-Rosca direta 3x10`;
+Desenvolvimento 3x12
+Tríceps corda 3x12 60s
+
+Lower – Inferiores (Quarta)
+Agachamento livre 4x8
+Leg press 4x10
+Mesa flexora 3x12
+Panturrilha em pé 4x15`;
 
 function Importer({ onParsed }) {
   const [busy, setBusy] = useState('');
@@ -216,7 +224,7 @@ function Importer({ onParsed }) {
         <textarea className="input" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Treino A (Segunda)\nSupino reto 4x10 40kg\nCrucifixo 3x12'} />
         <button className="btn block" style={{ marginTop: 10 }} disabled={!text.trim()} onClick={() => run(text)}>Interpretar treino</button>
         <p className="muted tiny" style={{ marginTop: 8 }}>
-          Dica: use uma linha por exercício no formato <b>Nome SériesxReps Carga</b>. Cabeçalhos como “Treino A” ou “Segunda” criam treinos separados e já definem os dias.
+          Dica: use uma linha por exercício no formato <b>Nome SériesxReps Carga</b>. Títulos como “Upper”, “Lower”, “Push”, “Superiores”, “Peito e Tríceps” ou “Treino A” separam automaticamente cada treino.
         </p>
       </div>
     </>

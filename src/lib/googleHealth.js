@@ -135,6 +135,20 @@ function sumSteps(node) {
   return total;
 }
 
+/** Sincronização silenciosa de passos no Android (sem abrir prompt de permissão) */
+export async function syncStepsSilent() {
+  if (!isNativeHealth()) return null;
+  try {
+    const avail = await Health.isAvailable();
+    if (!avail.available) return null;
+    const check = await Health.checkAuthorization({ read: ['steps'] });
+    if (!check.readAuthorized.includes('steps')) return null;
+    return await nativeStepsToday();
+  } catch {
+    return null;
+  }
+}
+
 /** Retorna os passos de hoje (Health Connect no Android; Google Health API na Web) */
 export async function syncSteps(clientId) {
   if (isNativeHealth()) {

@@ -61,7 +61,66 @@ const WEEKDAY_WORDS = [
 
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const HEADER_RE = /^(treino|ficha|dia|workout|day|rotina|divis[aã]o)\b|^[a-f]\s*[-:–)]|^(segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)(-feira)?\b|:$/i;
+export const WORKOUT_TITLE_PRESETS = [
+  'Upper', 'Lower', 'Push', 'Pull', 'Legs',
+  'Superiores', 'Inferiores', 'Full Body',
+  'Peito e Tríceps', 'Costas e Bíceps', 'Pernas',
+];
+
+const SPLIT_TITLE_RE = /^(treino|ficha|dia|workout|day|rotina|divisao|sessao|bloco|upper(\s*[/&-]\s*lower)?|lower|push|pull|legs?|ppl|full\s*body|superiores|inferiores|membros\s+(superiores|inferiores)|anterior|posterior|pernas?|bracos?|gluteos?|core|abdomen|cardio|abcde?|abcd?)\b|^[a-f]\s*[-:–)]|^(segunda|terca|quarta|quinta|sexta|sabado|domingo)(-feira)?\b|:$/i;
+
+const MUSCLE_WORDS = new Set([
+  'peito', 'peitoral', 'costas', 'dorsal', 'dorsais', 'ombro', 'ombros', 'deltoide', 'deltoides',
+  'biceps', 'triceps', 'braco', 'bracos', 'antebraco', 'antebracos', 'perna', 'pernas',
+  'quadriceps', 'quads', 'posterior', 'posteriores', 'isquiotibiais', 'gluteo', 'gluteos',
+  'panturrilha', 'panturrilhas', 'abdomen', 'abs', 'core', 'trapezio', 'lombar', 'cardio',
+  'superior', 'superiores', 'inferior', 'inferiores', 'upper', 'lower', 'push', 'pull', 'legs', 'leg',
+  'full', 'body', 'foco', 'e', 'com', 'de', 'da', 'do', 'a', 'b', 'c', 'd', 'e', 'f', '1', '2', '3', '4', '5', 'i', 'ii', 'iii',
+]);
+
+const IGNORE_LINE_RE = /^(obs\.?|observac|nota|atencao|importante|aquecimento|alongamento|descanso|intervalo|cadencia|exercicio|exercicios|series|repeticoes|reps|carga|peso|tempo|pagina|page)\b/i;
+
+function isMuscleGroupTitle(clean) {
+  const tokens = norm(clean).replace(/[+&/,|–—()-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length || tokens.length > 7) return false;
+  const meaningful = tokens.filter((t) => !['e', 'com', 'de', 'da', 'do', 'foco'].includes(t));
+  return meaningful.length >= 1 && tokens.every((t) => MUSCLE_WORDS.has(t));
+}
+
+function cleanTitle(raw) {
+  return raw
+    .replace(/^[\s•\-–—*#=>●▪◦]+/, '')
+    .replace(/[\s*#=:]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isLikelyTitle(raw, parsedEx, { afterBlank, nextIsExercise, isFirst }) {
+  if (parsedEx?.matched) return false;
+  const clean = cleanTitle(raw);
+  if (!clean || clean.length < 2 || clean.length > 56) return false;
+  if (!/[a-zà-ú]/i.test(clean)) return false;
+
+  const n = norm(clean);
+  if (IGNORE_LINE_RE.test(n)) return false;
+
+  // 1) Palavras-chave conhecidas de divisões/títulos (Upper, Lower, PPL, Superiores, Treino A, dias...)
+  if (SPLIT_TITLE_RE.test(n) || /^#{1,3}\s+/.test(raw)) return true;
+
+  // 2) Linha composta apenas por grupos musculares (ex.: "Peito e Tríceps", "Costas / Bíceps")
+  if (isMuscleGroupTitle(clean)) return true;
+
+  // 3) Detecção por contexto: linha curta em CAIXA ALTA ou após linha em branco precedendo exercícios
+  const words = clean.split(/\s+/).length;
+  const isAllCaps = clean.length >= 3 && clean === clean.toUpperCase() && /[A-ZÀ-Ú]{3}/.test(clean);
+  if (words <= 6 && (isAllCaps || ((afterBlank || isFirst) && nextIsExercise))) {
+    // Evita confundir nome solto de exercício sem séries com título
+    const looksLikeSingleExercise = guessMuscle(clean) !== 'other' && !isAllCaps && !/[-–:/+&]/.test(clean);
+    if (!looksLikeSingleExercise) return true;
+  }
+
+  return false;
+}
 
 function detectDays(line) {
   const n = norm(line);
@@ -115,7 +174,15 @@ function parseExerciseLine(raw) {
 
 /** Converte texto livre em uma lista de treinos */
 export function parseWorkoutText(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const rawLines = text.split(/\r?\n/).map((l) => l.trim());
+  const entries = [];
+  let afterBlank = true;
+  for (const raw of rawLines) {
+    if (!raw) { afterBlank = true; continue; }
+    entries.push({ raw, afterBlank, ex: parseExerciseLine(raw) });
+    afterBlank = false;
+  }
+
   const workouts = [];
   let cur = null;
   const ensure = (name = `Treino ${String.fromCharCode(65 + workouts.length)}`, days = []) => {
@@ -124,17 +191,17 @@ export function parseWorkoutText(text) {
     return cur;
   };
 
-  for (const raw of lines) {
-    const ex = parseExerciseLine(raw);
-    const isHeader = HEADER_RE.test(raw.replace(/^[\s•\-–*#]+/, '')) && !(ex && ex.matched);
-    if (isHeader) {
-      const name = raw.replace(/^[\s•\-–*#]+/, '').replace(/:$/, '').trim();
-      ensure(name.length > 40 ? name.slice(0, 40) : name, detectDays(raw));
+  for (let i = 0; i < entries.length; i++) {
+    const { raw, afterBlank: blankBefore, ex } = entries[i];
+    const nextIsExercise = Boolean(entries[i + 1]?.ex?.matched);
+    if (isLikelyTitle(raw, ex, { afterBlank: blankBefore, nextIsExercise, isFirst: i === 0 })) {
+      const name = cleanTitle(raw);
+      ensure(name.length > 44 ? name.slice(0, 44) : name, detectDays(raw));
       continue;
     }
     if (!ex) continue;
     // Linha sem séries/reps e muito longa provavelmente é texto descritivo
-    if (!ex.matched && (ex.name.split(' ').length > 6 || guessMuscle(ex.name) === 'other' && ex.name.split(' ').length > 3)) continue;
+    if (!ex.matched && (ex.name.split(' ').length > 6 || (guessMuscle(ex.name) === 'other' && ex.name.split(' ').length > 3))) continue;
     if (!cur) ensure();
     cur.exercises.push({
       id: uid(),
