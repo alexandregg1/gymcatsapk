@@ -295,7 +295,9 @@ export default function Settings() {
       <button className="btn danger block" onClick={() => {
         if (confirm(`Excluir o perfil "${user.name}" e TODOS os seus dados deste aparelho?`)) deleteProfile(user.id);
       }}>Excluir perfil</button>
-      <p className="center muted tiny" style={{ marginTop: 16 }}>GymCats v1.0 · feito com 💜 e 🐾</p>
+      <p className="center muted tiny" style={{ marginTop: 16 }}>
+        GymCats v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0'} · feito com 💜 e 🐾
+      </p>
 
       {goals && <GoalsSheet onClose={() => setGoals(false)} />}
     </>
