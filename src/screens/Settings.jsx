@@ -1,4 +1,7 @@
 import { useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { useStore, AVATARS, avatarUrl } from '../lib/store.jsx';
 import { navigate } from '../lib/router.js';
 import { requestPermission, notify, notificationsSupported, isNative } from '../lib/notifications.js';
@@ -49,13 +52,34 @@ export default function Settings() {
     }
   };
 
-  const doExport = () => {
-    const blob = new Blob([JSON.stringify(exportBackup(), null, 2)], { type: 'application/json' });
+  const doExport = async () => {
+    const filename = `gymcats-${user.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${todayKey()}.json`;
+    const content = JSON.stringify(exportBackup(), null, 2);
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const saved = await Filesystem.writeFile({
+          path: filename,
+          data: content,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+        });
+        await Share.share({
+          title: 'Backup GymCats',
+          files: [saved.uri],
+          dialogTitle: 'Salvar ou enviar backup (.json)',
+        });
+      } catch (e) {
+        if (e?.name !== 'AbortError') toast('Não foi possível exportar o backup');
+      }
+      return;
+    }
+    const blob = new Blob([content], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `gymcats-${user.name.toLowerCase().replace(/\s+/g, '-')}-${todayKey()}.json`;
+    a.download = filename;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Backup baixado!');
   };
 
   const doImport = async (e) => {
