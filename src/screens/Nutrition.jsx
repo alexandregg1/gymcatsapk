@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, MEALS, mealsOn, nutritionTotals } from '../lib/store.jsx';
 import { todayKey, toKey, fromKey, addDays, fmtLong, uid } from '../lib/date.js';
-import { FOODS, scaleFood } from '../lib/foods.js';
+import { searchFoods, searchOpenFoodFacts, scaleFood } from '../lib/foods.js';
 import { analyzeMealPhoto } from '../lib/foodVision.js';
 import { Ring, Sheet, Progress, toast, fmtNum } from '../components/UI.jsx';
 import { IChevL, IChevR, IPlus, ITrash, ISettings, ICamera, ICoffee, IUtensils, IMoon, IApple } from '../components/Icons.jsx';
@@ -13,8 +13,6 @@ const MEAL_ICONS = {
   dinner: IMoon,
   snacks: IApple,
 };
-
-const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export default function Nutrition() {
   const { data, update } = useStore();
@@ -136,7 +134,32 @@ function AddFood({ meal, day, onClose, onPhoto }) {
     return [...seen.values()].slice(0, 8);
   }, [data.meals]);
 
-  const results = q ? FOODS.filter((f) => norm(f.name).includes(norm(q))) : FOODS.slice(0, 12);
+  const results = useMemo(() => searchFoods(q), [q]);
+  const [offState, setOffState] = useState({ items: [], loading: false, error: false });
+
+  useEffect(() => {
+    const trimmed = q.trim();
+    if (trimmed.length < 3 || results.length > 0) {
+      setOffState({ items: [], loading: false, error: false });
+      return;
+    }
+    const ctrl = new AbortController();
+    setOffState({ items: [], loading: true, error: false });
+    const timer = setTimeout(() => {
+      searchOpenFoodFacts(trimmed, { signal: ctrl.signal })
+        .then((items) => setOffState({ items, loading: false, error: false }))
+        .catch((err) => {
+          if (err?.name === 'AbortError') return;
+          setOffState({ items: [], loading: false, error: true });
+        });
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [q, results.length]);
+
+  const list = results.length > 0 ? results : offState.items;
 
   const add = (item) => {
     update((d) => {
@@ -169,9 +192,25 @@ function AddFood({ meal, day, onClose, onPhoto }) {
   if (picked) {
     const g = grams === '' ? picked.portion : +grams;
     const s = scaleFood(picked, g || 0);
+    const portions = picked.portions || [];
     return (
       <Sheet title={picked.name} onClose={onClose}>
         <p className="muted small" style={{ marginBottom: 10 }}>Porção sugerida: {picked.portionLabel} ({picked.portion} g)</p>
+        {portions.length > 1 && (
+          <div className="chips" style={{ marginBottom: 12 }}>
+            {portions.map((p) => (
+              <button
+                key={`${p.label}-${p.grams}`}
+                type="button"
+                className={`chip ${g === p.grams ? 'active' : ''}`}
+                style={{ padding: '5px 10px', fontSize: 12 }}
+                onClick={() => setGrams(String(p.grams))}
+              >
+                {p.label === `${p.grams} g` ? p.label : `${p.label} (${p.grams} g)`}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="field">
           <span>Quantidade (g ou ml)</span>
           <input className="input" type="number" inputMode="decimal" value={grams} placeholder={String(picked.portion)} onChange={(e) => setGrams(e.target.value)} autoFocus />
@@ -206,13 +245,18 @@ function AddFood({ meal, day, onClose, onPhoto }) {
           <p className="small muted" style={{ fontWeight: 700, margin: '12px 0 6px' }}>Alimentos</p>
         </>
       )}
-      {results.map((f) => (
-        <div className="list-item" key={f.name} style={{ cursor: 'pointer' }} onClick={() => { setPicked(f); setGrams(''); }}>
+      {list.map((f) => (
+        <div className="list-item" key={f.id || f.name} style={{ cursor: 'pointer' }} onClick={() => { setPicked(f); setGrams(''); }}>
           <div className="grow"><div className="small ellipsis" style={{ fontWeight: 600 }}>{f.name}</div><div className="muted tiny">{f.kcal} kcal / 100 g · {f.portionLabel}</div></div>
           <IChevR width="18" height="18" className="muted" />
         </div>
       ))}
-      {q && !results.length && <div className="empty small">Nada encontrado. Crie um alimento personalizado.</div>}
+      {q && !list.length && offState.loading && <div className="empty small">Buscando “{q.trim()}” online…</div>}
+      {q && !list.length && !offState.loading && (
+        <div className="empty small">
+          {offState.error ? 'Sem conexão para busca online. Crie um alimento personalizado.' : 'Nada encontrado. Crie um alimento personalizado.'}
+        </div>
+      )}
     </Sheet>
   );
 }

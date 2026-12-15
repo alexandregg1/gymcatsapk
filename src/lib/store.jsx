@@ -36,6 +36,7 @@ export const defaultData = () => ({
       stepsTime: '19:00',
     },
     google: { clientId: '', connected: false, lastSync: null, pushWorkouts: true },
+    stepSensor: { enabled: true },
   },
   workouts: [],
   logs: [],
@@ -70,6 +71,7 @@ const hydrate = (d) => {
       ...(d.settings || {}),
       notifications: { ...base.settings.notifications, ...(d.settings?.notifications || {}) },
       google: { ...base.settings.google, ...(d.settings?.google || {}) },
+      stepSensor: { ...base.settings.stepSensor, ...(d.settings?.stepSensor || {}) },
     },
   };
 };

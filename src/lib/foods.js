@@ -1,6 +1,8 @@
-// Tabela rápida de alimentos comuns (valores aproximados por 100 g / 100 ml; base TACO)
+import TACO_RAW from '../data/taco.json';
+
+// Alimentos populares/fitness curados (valores por 100 g / 100 ml)
 // [nome, kcal, proteína, carboidrato, gordura, porção padrão (g), rótulo da porção]
-const RAW = [
+const POPULAR_RAW = [
   ['Arroz branco cozido', 128, 2.5, 28.1, 0.2, 120, '4 colheres'],
   ['Arroz integral cozido', 124, 2.6, 25.8, 1.0, 120, '4 colheres'],
   ['Feijão carioca cozido', 76, 4.8, 13.6, 0.5, 100, '1 concha'],
@@ -53,12 +55,166 @@ const RAW = [
   ['Hambúrguer (sanduíche)', 255, 13.0, 30.0, 9.5, 200, '1 unidade'],
 ];
 
-export const FOODS = RAW.map(([name, kcal, protein, carbs, fat, portion, portionLabel]) => ({
-  name, kcal, protein, carbs, fat, portion, portionLabel,
+const norm = (s = '') =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+const buildPortions = (list) => {
+  const out = [];
+  const seen = new Set();
+  for (const [label, grams] of list) {
+    if (!grams || seen.has(grams)) continue;
+    seen.add(grams);
+    out.push({ label, grams });
+  }
+  if (!seen.has(100)) out.push({ label: '100 g', grams: 100 });
+  return out;
+};
+
+const POPULAR_FOODS = POPULAR_RAW.map(([name, kcal, protein, carbs, fat, portion, portionLabel]) => ({
+  name,
+  kcal,
+  protein,
+  carbs,
+  fat,
+  portion,
+  portionLabel,
+  portions: buildPortions([[portionLabel, portion]]),
+  popular: true,
+  _norm: norm(name),
 }));
+
+const TACO_FOODS = TACO_RAW.map(([name, kcal, protein, carbs, fat, measures = []]) => {
+  const portions = buildPortions(measures);
+  const first = portions[0];
+  return {
+    name,
+    kcal,
+    protein,
+    carbs,
+    fat,
+    portion: first.grams,
+    portionLabel: first.label,
+    portions,
+    popular: false,
+    _norm: norm(name),
+  };
+});
+
+export const FOODS = [...POPULAR_FOODS, ...TACO_FOODS];
+
+/** Busca por tokens (independente da ordem das palavras) com ranqueamento por relevância */
+export function searchFoods(query, limit = 30) {
+  const q = norm(query);
+  if (!q) return POPULAR_FOODS.slice(0, 12);
+
+  const terms = q.split(' ').filter(Boolean);
+  const matches = [];
+
+  for (const f of FOODS) {
+    const hay = f._norm;
+    if (!terms.every((t) => hay.includes(t))) continue;
+
+    let score = f.popular ? 30 : 0;
+    if (hay === q) score += 100;
+    else if (hay.startsWith(q)) score += 60;
+    else if (hay.startsWith(terms[0])) score += 25;
+
+    // Bônus quando todos os termos casam início de palavra
+    const words = hay.split(' ');
+    if (terms.every((t) => words.some((w) => w.startsWith(t)))) score += 20;
+
+    // Prefere nomes mais curtos em caso de empate
+    score -= Math.min(20, hay.length * 0.25);
+
+    matches.push({ f, score });
+  }
+
+  matches.sort((a, b) => b.score - a.score);
+  return matches.slice(0, limit).map((m) => m.f);
+}
 
 export const scaleFood = (f, grams) => {
   const r = grams / 100;
   const round = (v) => Math.round(v * r * 10) / 10;
   return { name: f.name, qty: grams, kcal: Math.round(f.kcal * r), protein: round(f.protein), carbs: round(f.carbs), fat: round(f.fat) };
 };
+
+// Fallback online gratuito via Open Food Facts (produtos industrializados / marcas)
+const OFF_ENDPOINT = 'https://search.openfoodfacts.org/search';
+const OFF_FIELDS = 'code,product_name,product_name_pt,brands,serving_size,serving_quantity,nutriments';
+const offCache = new Map();
+
+const round1 = (v) => Math.round((+v || 0) * 10) / 10;
+
+const formatBrand = (brands) => {
+  const raw = Array.isArray(brands) ? brands[0] : typeof brands === 'string' ? brands.split(',')[0] : '';
+  return raw.replace(/^[a-z]{2}:/i, '').replace(/-/g, ' ').trim();
+};
+
+const parseOffHit = (hit) => {
+  const n = hit?.nutriments;
+  if (!n || typeof n !== 'object') return null;
+
+  const kcalRaw = n['energy-kcal_100g'] ?? (Number.isFinite(+n['energy-kj_100g']) ? +n['energy-kj_100g'] / 4.184 : null);
+  const kcal = Number.isFinite(+kcalRaw) ? Math.max(0, Math.round(+kcalRaw)) : null;
+  const protein = Number.isFinite(+n.proteins_100g) ? Math.max(0, round1(n.proteins_100g)) : 0;
+  const carbs = Number.isFinite(+n.carbohydrates_100g) ? Math.max(0, round1(n.carbohydrates_100g)) : 0;
+  const fat = Number.isFinite(+n.fat_100g) ? Math.max(0, round1(n.fat_100g)) : 0;
+  if (kcal === null || (kcal === 0 && protein === 0 && carbs === 0 && fat === 0)) return null;
+
+  const baseName = String(hit.product_name_pt || hit.product_name || '').trim();
+  if (!baseName) return null;
+
+  const brand = formatBrand(hit.brands);
+  const name = brand && !norm(baseName).includes(norm(brand)) ? `${baseName} (${brand})` : baseName;
+
+  const sq = Number.isFinite(+hit.serving_quantity) && +hit.serving_quantity > 1 && +hit.serving_quantity <= 2000
+    ? Math.round(+hit.serving_quantity)
+    : null;
+  const servingLabel = sq ? (String(hit.serving_size || '').trim() || `1 porção`) : null;
+  const portions = buildPortions(sq ? [[servingLabel, sq]] : []);
+  const first = portions[0];
+
+  return {
+    id: `off:${hit.code || name}`,
+    name,
+    kcal,
+    protein,
+    carbs,
+    fat,
+    portion: first.grams,
+    portionLabel: first.label,
+    portions,
+    source: 'off',
+  };
+};
+
+export async function searchOpenFoodFacts(query, { signal, limit = 15 } = {}) {
+  const key = norm(query);
+  if (key.length < 3) return [];
+  if (offCache.has(key)) return offCache.get(key);
+
+  const params = new URLSearchParams({
+    q: query.trim(),
+    page_size: String(Math.max(limit, 20)),
+    fields: OFF_FIELDS,
+  });
+  const res = await fetch(`${OFF_ENDPOINT}?${params.toString()}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+
+  const items = [];
+  const seen = new Set();
+  for (const hit of data?.hits || []) {
+    const parsed = parseOffHit(hit);
+    if (!parsed) continue;
+    const dedupKey = `${norm(parsed.name)}:${parsed.kcal}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    items.push(parsed);
+    if (items.length >= limit) break;
+  }
+
+  offCache.set(key, items);
+  return items;
+}

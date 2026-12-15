@@ -6,6 +6,7 @@ import { useStore, AVATARS, avatarUrl } from '../lib/store.jsx';
 import { navigate } from '../lib/router.js';
 import { requestPermission, notify, notificationsSupported, isNative } from '../lib/notifications.js';
 import { getToken, syncSteps, disconnect, isNativeHealth, openHealthSettings } from '../lib/googleHealth.js';
+import { isNativeStepSensor, requestStepSensorPermission, startStepSensor, stopStepSensor } from '../lib/stepSensor.js';
 import { todayKey } from '../lib/date.js';
 import { Toggle, toast, fmtNum } from '../components/UI.jsx';
 import { IChevL, IBell, IRefresh } from '../components/Icons.jsx';
@@ -21,6 +22,30 @@ export default function Settings() {
   const fileRef = useRef();
   const n = data.settings.notifications;
   const g = data.settings.google;
+  const stepSensorOn = !!data.settings.stepSensor?.enabled;
+
+  const toggleStepSensor = async (on) => {
+    if (!on) {
+      await stopStepSensor();
+      update((d) => { d.settings.stepSensor.enabled = false; });
+      toast('Sensor de passos desativado');
+      return;
+    }
+    try {
+      const granted = await requestStepSensorPermission();
+      if (!granted) return toast('Permissão de atividade física negada');
+      update((d) => { d.settings.stepSensor.enabled = true; });
+      const res = await startStepSensor().catch(() => null);
+      if (res?.steps) {
+        const k = todayKey();
+        update((d) => { d.steps[k] = Math.max(d.steps[k] || 0, res.steps); });
+      }
+      window.dispatchEvent(new Event('gymcats:step-sensor-start'));
+      toast('Sensor de passos ativado!');
+    } catch (e) {
+      toast(e?.message || 'Sensor de passos indisponível neste dispositivo');
+    }
+  };
 
   const setN = (patch) => update((d) => { Object.assign(d.settings.notifications, patch); });
 
@@ -196,6 +221,19 @@ export default function Settings() {
           </>
         )}
       </div>
+
+      {/* Sensor de passos nativo (Android) */}
+      {isNativeStepSensor() && (
+        <div className="card">
+          <div className="card-head" style={{ marginBottom: 6 }}>
+            <div className="card-title">Sensor de passos (celular)</div>
+            <Toggle checked={stepSensorOn} onChange={toggleStepSensor} />
+          </div>
+          <p className="muted small">
+            Usa o sensor de passos nativo do Android para contar seus passos automaticamente sem depender de apps externos e com consumo mínimo de bateria.
+          </p>
+        </div>
+      )}
 
       {/* Google Health / Health Connect */}
       <div className="card">

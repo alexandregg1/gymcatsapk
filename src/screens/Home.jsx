@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore, computeStreak, workoutsForWeekday, waterOn, stepsOn, avatarUrl } from '../lib/store.jsx';
 import { weekOf, toKey, todayKey, WEEKDAYS_SHORT, fmtLong, fmtDuration } from '../lib/date.js';
 import { Flame, IDrop, IFoot, IPlay, IRefresh, IEdit, ICheck } from '../components/Icons.jsx';
@@ -6,6 +6,13 @@ import { Progress, Ring, Sheet, toast, fmtNum } from '../components/UI.jsx';
 import { startSession } from '../lib/session.js';
 import { navigate } from '../lib/router.js';
 import { syncSteps, isNativeHealth } from '../lib/googleHealth.js';
+import {
+  isNativeStepSensor,
+  getStepSensorAvailability,
+  hasStepSensorPermission,
+  requestStepSensorPermission,
+  startStepSensor,
+} from '../lib/stepSensor.js';
 import StreakShareModal from '../components/StreakShareModal.jsx';
 
 export default function Home({ onPlus }) {
@@ -168,6 +175,36 @@ function StepsCard() {
   const [edit, setEdit] = useState(false);
   const [val, setVal] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sensor, setSensor] = useState({ available: false, granted: false });
+  const sensorOn = !!data.settings.stepSensor?.enabled;
+
+  useEffect(() => {
+    if (!isNativeStepSensor()) return;
+    let active = true;
+    (async () => {
+      const avail = await getStepSensorAvailability();
+      const granted = avail.available ? await hasStepSensorPermission() : false;
+      if (active) setSensor({ available: !!avail.available, granted });
+    })();
+    return () => { active = false; };
+  }, [sensorOn]);
+
+  const enableSensor = async () => {
+    try {
+      const granted = await requestStepSensorPermission();
+      if (!granted) return toast('Permissão de atividade física negada');
+      update((d) => { d.settings.stepSensor.enabled = true; });
+      const res = await startStepSensor().catch(() => null);
+      if (res?.steps) {
+        update((d) => { d.steps[k] = Math.max(d.steps[k] || 0, res.steps); });
+      }
+      setSensor((s) => ({ ...s, granted: true }));
+      window.dispatchEvent(new Event('gymcats:step-sensor-start'));
+      toast('Sensor de passos ativado!');
+    } catch (e) {
+      toast(e?.message || 'Não foi possível ativar o sensor');
+    }
+  };
 
   const sync = async () => {
     setBusy(true);
@@ -193,8 +230,12 @@ function StepsCard() {
           <div><span className="big-num">{fmtNum(steps)}</span><span className="muted small"> / {fmtNum(goal)}</span></div>
           <p className="muted tiny" style={{ margin: '2px 0 10px' }}>
             {steps >= goal ? 'Meta diária atingida! 🎉' : `Faltam ${fmtNum(goal - steps)} passos`}
+            {sensor.available && sensorOn && sensor.granted ? ' · Sensor ativo' : ''}
           </p>
-          <div className="row" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {sensor.available && (!sensor.granted || !sensorOn) && (
+              <button className="btn sm" onClick={enableSensor}>Ativar sensor</button>
+            )}
             {isNativeHealth() || g.clientId ? (
               <button className="btn ghost sm" onClick={sync} disabled={busy}><IRefresh width="14" height="14" /> {busy ? 'Sincronizando…' : isNativeHealth() ? 'Health Connect' : 'Google Health'}</button>
             ) : (

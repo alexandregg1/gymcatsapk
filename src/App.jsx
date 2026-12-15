@@ -15,6 +15,14 @@ import WorkoutShare from './screens/WorkoutShare.jsx';
 import Settings from './screens/Settings.jsx';
 import { useReminders } from './lib/notifications.js';
 import { syncStepsSilent, isNativeHealth } from './lib/googleHealth.js';
+import {
+  isNativeStepSensor,
+  getStepSensorAvailability,
+  hasStepSensorPermission,
+  startStepSensor,
+  stopStepSensor,
+  addStepSensorListener,
+} from './lib/stepSensor.js';
 import { todayKey } from './lib/date.js';
 import { parseRoute, recordRoute, installHardwareBack } from './lib/router.js';
 
@@ -52,6 +60,52 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
+
+  // Captura automática de passos pelo sensor de hardware do Android (TYPE_STEP_COUNTER)
+  const stepSensorEnabled = !!data?.settings?.stepSensor?.enabled;
+  useEffect(() => {
+    if (!user || !data || !isNativeStepSensor() || !stepSensorEnabled) {
+      if (isNativeStepSensor()) stopStepSensor();
+      return;
+    }
+    let cancelled = false;
+    let handle = null;
+
+    const applySteps = (steps, date) => {
+      if (typeof steps !== 'number' || steps <= 0) return;
+      const k = date || todayKey();
+      update((d) => {
+        if (steps > (d.steps[k] || 0)) d.steps[k] = steps;
+      });
+    };
+
+    const init = async () => {
+      const avail = await getStepSensorAvailability();
+      if (cancelled || !avail?.available) return;
+      const granted = await hasStepSensorPermission();
+      if (cancelled || !granted) return;
+
+      handle = await addStepSensorListener((ev) => {
+        if (!cancelled) applySteps(ev?.steps, ev?.date);
+      });
+      const res = await startStepSensor().catch(() => null);
+      if (!cancelled && res) applySteps(res.steps, res.date);
+    };
+
+    init();
+    const onVisible = () => { if (!document.hidden && !handle) init(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('gymcats:step-sensor-start', init);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('gymcats:step-sensor-start', init);
+      handle?.remove?.();
+      stopStepSensor();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, stepSensorEnabled]);
 
   useEffect(() => {
     const on = () => {
