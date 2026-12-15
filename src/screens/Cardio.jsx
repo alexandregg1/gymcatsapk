@@ -3,10 +3,28 @@ import { useStore, latestWeightKg } from '../lib/store.jsx';
 import { CARDIO_TYPES, INTENSITIES, cardioById, calcCardio } from '../lib/cardio.js';
 import { fmtDuration, fmtShort, todayKey, uid } from '../lib/date.js';
 import { notify } from '../lib/notifications.js';
-import { IPlay, IPause, IStop, ITrash, IFoot, ICheck } from '../components/Icons.jsx';
+import {
+  IPlay, IPause, IStop, ITrash, IFoot, ICheck,
+  IRun, IWalk, IBike, IStairs, IRope, IElliptical, IFlameStroke,
+} from '../components/Icons.jsx';
 import { toast, fmtNum } from '../components/UI.jsx';
 
 const PRESETS = [10, 15, 20, 30, 45];
+
+const CARDIO_ICONS = {
+  run: IRun,
+  walk: IWalk,
+  bike: IBike,
+  stairs: IStairs,
+  rope: IRope,
+  elliptical: IElliptical,
+  hiit: IFlameStroke,
+};
+
+function CardioIcon({ name, size = 18 }) {
+  const Comp = CARDIO_ICONS[name] || IRun;
+  return <Comp width={size} height={size} />;
+}
 
 export default function Cardio() {
   const { data, update } = useStore();
@@ -16,9 +34,8 @@ export default function Cardio() {
   const [mode, setMode] = useState('stopwatch'); // stopwatch | timer | manual
   const [weight, setWeight] = useState(() => String(latestWeightKg(data)));
 
-  // Estado do cronômetro / temporizador
   const [running, setRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0); // segundos acumulados
+  const [elapsed, setElapsed] = useState(0);
   const [targetMin, setTargetMin] = useState(20);
   const [manualMin, setManualMin] = useState('25');
   const tickRef = useRef(null);
@@ -41,8 +58,8 @@ export default function Cardio() {
         if (!finishedRef.current) {
           finishedRef.current = true;
           navigator.vibrate?.([250, 100, 250]);
-          notify('Cardio concluído! 🏃', `Você completou ${targetMin} min de ${type.label}. Salve sua sessão!`, 'cardio');
-          toast('Tempo concluído! Toque em Salvar para registrar.');
+          notify('Cardio concluído', `${targetMin} min de ${type.label}. Salve sua sessão no GymCats.`, 'cardio');
+          toast('Tempo concluído. Toque em Salvar para registrar.');
         }
       } else {
         setElapsed(next);
@@ -54,8 +71,8 @@ export default function Cardio() {
 
   const activeSeconds = mode === 'manual' ? Math.max(0, (+manualMin || 0) * 60) : elapsed;
   const { kcal, steps } = calcCardio({ type, seconds: activeSeconds, weightKg, intensityMult: intensity.mult });
-
   const displayTime = mode === 'timer' ? fmtDuration(Math.max(0, targetSec - elapsed)) : fmtDuration(elapsed);
+  const timerPct = mode === 'timer' ? Math.min(100, (elapsed / targetSec) * 100) : 0;
 
   const persistWeight = () => {
     const w = parseFloat(String(weight).replace(',', '.'));
@@ -79,7 +96,7 @@ export default function Cardio() {
       date: today,
       typeId: type.id,
       name: type.label,
-      emoji: type.emoji,
+      icon: type.icon,
       duration: secs,
       kcal: calc.kcal,
       steps: calc.steps,
@@ -98,8 +115,8 @@ export default function Cardio() {
     reset();
     toast(
       calc.steps > 0
-        ? `Cardio salvo! ${fmtNum(calc.kcal)} kcal e +${fmtNum(calc.steps)} passos na meta 👣`
-        : `Cardio salvo! ${fmtNum(calc.kcal)} kcal gastas 🔥`
+        ? `Salvo · ${fmtNum(calc.kcal)} kcal e +${fmtNum(calc.steps)} passos`
+        : `Salvo · ${fmtNum(calc.kcal)} kcal gastas`
     );
   };
 
@@ -122,40 +139,65 @@ export default function Cardio() {
 
   return (
     <>
-      <h1 className="page-title">Cardio</h1>
-
-      {/* Resumo de hoje */}
-      <div className="grid3" style={{ marginBottom: 14 }}>
-        <div className="card" style={{ margin: 0, padding: 12, textAlign: 'center' }}>
-          <div style={{ fontWeight: 800, fontSize: 19 }}>{fmtNum(todayStats.min)} min</div>
-          <div className="muted tiny">Hoje</div>
-        </div>
-        <div className="card" style={{ margin: 0, padding: 12, textAlign: 'center' }}>
-          <div style={{ fontWeight: 800, fontSize: 19, color: 'var(--primary)' }}>{fmtNum(todayStats.kcal)}</div>
-          <div className="muted tiny">kcal gastas</div>
-        </div>
-        <div className="card" style={{ margin: 0, padding: 12, textAlign: 'center' }}>
-          <div style={{ fontWeight: 800, fontSize: 19 }}>{fmtNum(todayStats.steps)}</div>
-          <div className="muted tiny">Passos cardio</div>
-        </div>
+      <div className="page-title">
+        <h1>Cardio</h1>
+        {todayStats.min > 0 && (
+          <span className="cardio-today-pill">
+            {fmtNum(todayStats.min)} min · {fmtNum(todayStats.kcal)} kcal
+          </span>
+        )}
       </div>
 
-      {/* Timer / Cronômetro / Manual */}
-      <div className="card">
-        <div className="segmented" style={{ marginBottom: 10 }}>
-          {[['stopwatch', 'Cronômetro'], ['timer', 'Temporizador'], ['manual', 'Manual']].map(([v, l]) => (
-            <button key={v} className={mode === v ? 'active' : ''} onClick={() => { setRunning(false); setElapsed(0); finishedRef.current = false; setMode(v); }}>{l}</button>
+      {/* Trilha horizontal de modalidades (sem grid de emojis) */}
+      <div className="cardio-rail" role="listbox" aria-label="Modalidade de cardio">
+        {CARDIO_TYPES.map((c) => {
+          const active = typeId === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              role="option"
+              aria-selected={active}
+              className={`cardio-pill ${active ? 'on' : ''}`}
+              onClick={() => setTypeId(c.id)}
+            >
+              <CardioIcon name={c.icon} size={16} />
+              <span>{c.shortLabel}</span>
+              {c.countsSteps && <IFoot width="12" height="12" className="step-dot" aria-label="Conta passos" />}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Palco principal do cronômetro / temporizador */}
+      <section className={`card cardio-stage ${running ? 'is-running' : ''}`}>
+        <div className="cardio-stage-top">
+          <div className="row" style={{ gap: 8 }}>
+            <span className="cardio-badge"><CardioIcon name={type.icon} size={16} /></span>
+            <div style={{ minWidth: 0 }}>
+              <div className="card-title ellipsis">{type.label}</div>
+              <div className="muted tiny">
+                {intensity.label}{type.countsSteps ? ' · soma na meta de passos' : ''}
+              </div>
+            </div>
+          </div>
+          {running && <span className="live-indicator" aria-label="Em andamento"><i />Ativo</span>}
+        </div>
+
+        <div className="segmented cardio-mode-tabs">
+          {[['stopwatch', 'Cronômetro'], ['timer', 'Timer'], ['manual', 'Manual']].map(([v, l]) => (
+            <button key={v} type="button" className={mode === v ? 'active' : ''} onClick={() => { setRunning(false); setElapsed(0); finishedRef.current = false; setMode(v); }}>{l}</button>
           ))}
         </div>
 
         {mode === 'timer' && !running && elapsed === 0 && (
-          <div className="chips" style={{ justifyContent: 'center', marginBottom: 8 }}>
+          <div className="cardio-presets">
             {PRESETS.map((m) => (
-              <button key={m} className={`chip ${+targetMin === m ? 'active' : ''}`} onClick={() => setTargetMin(m)}>{m} min</button>
+              <button key={m} type="button" className={`chip ${+targetMin === m ? 'active' : ''}`} onClick={() => setTargetMin(m)}>{m}m</button>
             ))}
             <input
               className="input sm" type="number" inputMode="numeric" min="1" max="240"
-              style={{ width: 68, textAlign: 'center' }} value={targetMin}
+              style={{ width: 60, textAlign: 'center' }} value={targetMin}
               onChange={(e) => setTargetMin(Math.max(1, +e.target.value || 1))}
               aria-label="Minutos do temporizador"
             />
@@ -163,26 +205,40 @@ export default function Cardio() {
         )}
 
         {mode === 'manual' ? (
-          <label className="field" style={{ marginTop: 6 }}>
-            <span>Tempo de exercício (minutos)</span>
-            <input className="input" type="number" inputMode="numeric" min="1" value={manualMin} onChange={(e) => setManualMin(e.target.value)} />
-          </label>
+          <div className="cardio-manual-box">
+            <label className="field" style={{ marginBottom: 0 }}>
+              <span>Duração (minutos)</span>
+              <input className="input cardio-manual-input" type="number" inputMode="numeric" min="1" value={manualMin} onChange={(e) => setManualMin(e.target.value)} />
+            </label>
+          </div>
         ) : (
-          <div className="cardio-timer">{displayTime}</div>
+          <div className="cardio-readout">
+            <div className="cardio-timer">{displayTime}</div>
+            {mode === 'timer' && (
+              <div className="progress" style={{ height: 4, marginTop: 10 }}>
+                <div style={{ width: `${timerPct}%` }} />
+              </div>
+            )}
+          </div>
         )}
 
-        {/* Calorias e passos em tempo real */}
-        <div className="grid2" style={{ margin: '12px 0 14px' }}>
-          <div className="measure-cell center">
-            <div className="muted tiny">Calorias estimadas</div>
-            <div className="v" style={{ color: 'var(--primary)' }}>{fmtNum(kcal)} <span className="tiny muted">kcal</span></div>
+        {/* Telemetria em linha com divisores sutis (sem cartões aninhados) */}
+        <div className="telemetry-strip">
+          <div className="tel-col">
+            <span className="tel-val accent">{fmtNum(kcal)}</span>
+            <span className="tel-lbl">kcal</span>
           </div>
-          <div className="measure-cell center">
-            <div className="muted tiny">{type.countsSteps ? 'Passos (+ meta diária)' : 'Passos'}</div>
-            <div className="v">{type.countsSteps ? `+${fmtNum(steps)}` : '—'}</div>
+          <div className="tel-col">
+            <span className="tel-val">{type.countsSteps ? `+${fmtNum(steps)}` : '—'}</span>
+            <span className="tel-lbl">passos</span>
+          </div>
+          <div className="tel-col">
+            <span className="tel-val">{fmtNum(weightKg, 1)}</span>
+            <span className="tel-lbl">kg base</span>
           </div>
         </div>
 
+        {/* Controles */}
         {mode === 'manual' ? (
           <button className="btn block" onClick={saveSession}><ICheck width="16" height="16" /> Registrar cardio</button>
         ) : (
@@ -198,65 +254,56 @@ export default function Cardio() {
             )}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Modalidade, Intensidade e Peso */}
-      <div className="card">
-        <div className="card-head">
-          <div className="card-title">Modalidade</div>
-          <span className="muted tiny">👣 soma nos passos</span>
-        </div>
-        <div className="cardio-grid" style={{ marginBottom: 14 }}>
-          {CARDIO_TYPES.map((c) => (
-            <button key={c.id} className={`cardio-opt ${typeId === c.id ? 'on' : ''}`} onClick={() => setTypeId(c.id)}>
-              <span className="em">{c.emoji}</span>
-              <span className="nm">{c.label}{c.countsSteps ? ' 👣' : ''}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid2" style={{ alignItems: 'end' }}>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <span>Intensidade</span>
-            <div className="segmented" style={{ marginBottom: 0, padding: 3 }}>
-              {INTENSITIES.map((i) => (
-                <button key={i.id} className={intensityId === i.id ? 'active' : ''} style={{ padding: '7px 4px', fontSize: 12 }} onClick={() => setIntensityId(i.id)}>{i.label}</button>
-              ))}
-            </div>
+      {/* Ajustes rápidos em linha: Intensidade + Peso */}
+      <section className="cardio-params">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <span className="param-lbl">Intensidade</span>
+          <div className="segmented" style={{ marginBottom: 0, padding: 3 }}>
+            {INTENSITIES.map((i) => (
+              <button key={i.id} type="button" className={intensityId === i.id ? 'active' : ''} style={{ padding: '7px 6px', fontSize: 12.5 }} onClick={() => setIntensityId(i.id)}>{i.label}</button>
+            ))}
           </div>
-          <label className="field" style={{ marginBottom: 0 }}>
-            <span>Seu peso (kg)</span>
-            <input className="input sm" type="number" inputMode="decimal" step="0.5" value={weight}
-              onChange={(e) => setWeight(e.target.value)} onBlur={persistWeight} />
-          </label>
         </div>
-        <p className="muted tiny" style={{ marginTop: 8 }}>
-          Cálculo baseado em MET ({type.met}) × intensidade ({intensity.label}) × peso ({fmtNum(weightKg, 1)} kg).
-          {type.countsSteps && ' Os passos são somados automaticamente à sua meta diária.'}
-        </p>
-      </div>
+        <label style={{ width: 92, flex: 'none' }}>
+          <span className="param-lbl">Peso (kg)</span>
+          <input className="input sm" type="number" inputMode="decimal" step="0.5" value={weight}
+            onChange={(e) => setWeight(e.target.value)} onBlur={persistWeight} style={{ textAlign: 'center', fontWeight: 700 }} />
+        </label>
+      </section>
 
-      {/* Histórico de cardio */}
-      <div className="card">
-        <div className="card-title" style={{ marginBottom: 6 }}>Histórico de cardio</div>
+      {/* Histórico limpo sem caixas extras */}
+      <section className="cardio-history">
+        <div className="row between" style={{ marginBottom: 8 }}>
+          <h2 style={{ fontSize: 15 }}>Recentes</h2>
+          {todayStats.steps > 0 && <span className="muted tiny">Hoje: +{fmtNum(todayStats.steps)} passos</span>}
+        </div>
         {logs.length === 0 ? (
-          <div className="empty small">Nenhum cardio registrado ainda.</div>
+          <p className="muted small" style={{ padding: '14px 0' }}>
+            Escolha uma modalidade acima e inicie o cronômetro para registrar seu primeiro cardio.
+          </p>
         ) : (
-          logs.slice(0, 15).map((l) => (
-            <div className="list-item" key={l.id}>
-              <span style={{ fontSize: 22 }}>{l.emoji || '🏃'}</span>
-              <div className="grow">
-                <b className="small ellipsis">{l.name}</b>
-                <div className="muted tiny">
-                  {fmtShort(l.date)} · {fmtDuration(l.duration)} · {fmtNum(l.kcal)} kcal
-                  {l.steps > 0 && <> · <IFoot width="11" height="11" style={{ display: 'inline', verticalAlign: '-1px' }} /> +{fmtNum(l.steps)}</>}
+          <div className="card" style={{ padding: '4px 14px' }}>
+            {logs.slice(0, 15).map((l) => {
+              const iconKey = l.icon || cardioById(l.typeId)?.icon || 'run';
+              return (
+                <div className="list-item" key={l.id}>
+                  <span className="cardio-badge"><CardioIcon name={iconKey} size={16} /></span>
+                  <div className="grow">
+                    <div className="small ellipsis" style={{ fontWeight: 600 }}>{l.name}</div>
+                    <div className="muted tiny">
+                      {fmtShort(l.date)} · {fmtDuration(l.duration)} · {fmtNum(l.kcal)} kcal
+                      {l.steps > 0 && ` · +${fmtNum(l.steps)} passos`}
+                    </div>
+                  </div>
+                  <button className="icon-btn plain" onClick={() => removeLog(l)} aria-label="Excluir"><ITrash /></button>
                 </div>
-              </div>
-              <button className="icon-btn plain" onClick={() => removeLog(l)} aria-label="Excluir"><ITrash /></button>
-            </div>
-          ))
+              );
+            })}
+          </div>
         )}
-      </div>
+      </section>
     </>
   );
 }

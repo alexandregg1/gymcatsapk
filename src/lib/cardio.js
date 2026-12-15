@@ -1,14 +1,14 @@
 // Modalidades de cardio com MET (ACSM) e estimativa de passos/min para atividades com passo
 export const CARDIO_TYPES = [
-  { id: 'treadmill_walk', label: 'Esteira (caminhada)', emoji: '🏃', met: 4.3, countsSteps: true, stepsPerMin: 108 },
-  { id: 'treadmill_run', label: 'Esteira (corrida)', emoji: '⚡', met: 9.8, countsSteps: true, stepsPerMin: 162 },
-  { id: 'outdoor_run', label: 'Correr na rua', emoji: '🛣️', met: 10.0, countsSteps: true, stepsPerMin: 166 },
-  { id: 'outdoor_walk', label: 'Caminhada', emoji: '🚶', met: 3.8, countsSteps: true, stepsPerMin: 102 },
-  { id: 'stairs', label: 'Escada', emoji: '🪜', met: 8.8, countsSteps: true, stepsPerMin: 92 },
-  { id: 'jump_rope', label: 'Pular corda', emoji: '🪢', met: 11.5, countsSteps: true, stepsPerMin: 120 },
-  { id: 'bike', label: 'Bicicleta', emoji: '🚴', met: 7.0, countsSteps: false, stepsPerMin: 0 },
-  { id: 'elliptical', label: 'Elíptico', emoji: '🔄', met: 5.5, countsSteps: false, stepsPerMin: 0 },
-  { id: 'hiit', label: 'HIIT', emoji: '🔥', met: 8.5, countsSteps: false, stepsPerMin: 0 },
+  { id: 'treadmill_walk', label: 'Esteira (caminhada)', shortLabel: 'Esteira', icon: 'walk', met: 4.3, countsSteps: true, stepsPerMin: 108 },
+  { id: 'treadmill_run', label: 'Esteira (corrida)', shortLabel: 'Corrida', icon: 'run', met: 9.8, countsSteps: true, stepsPerMin: 162 },
+  { id: 'outdoor_run', label: 'Correr na rua', shortLabel: 'Rua', icon: 'run', met: 10.0, countsSteps: true, stepsPerMin: 166 },
+  { id: 'outdoor_walk', label: 'Caminhada', shortLabel: 'Caminhada', icon: 'walk', met: 3.8, countsSteps: true, stepsPerMin: 102 },
+  { id: 'stairs', label: 'Escada', shortLabel: 'Escada', icon: 'stairs', met: 8.8, countsSteps: true, stepsPerMin: 92 },
+  { id: 'jump_rope', label: 'Pular corda', shortLabel: 'Corda', icon: 'rope', met: 11.5, countsSteps: true, stepsPerMin: 120 },
+  { id: 'bike', label: 'Bicicleta', shortLabel: 'Bike', icon: 'bike', met: 7.0, countsSteps: false, stepsPerMin: 0 },
+  { id: 'elliptical', label: 'Elíptico', shortLabel: 'Elíptico', icon: 'elliptical', met: 5.5, countsSteps: false, stepsPerMin: 0 },
+  { id: 'hiit', label: 'HIIT', shortLabel: 'HIIT', icon: 'hiit', met: 8.5, countsSteps: false, stepsPerMin: 0 },
 ];
 
 export const INTENSITIES = [

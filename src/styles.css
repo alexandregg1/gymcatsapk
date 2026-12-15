@@ -63,17 +63,24 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
+::selection { background: var(--primary-soft); color: var(--primary-strong); }
 body {
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   font-size: 15px;
-  line-height: 1.4;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
+input, textarea { caret-color: var(--primary); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 img { display: block; max-width: 100%; }
-h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -.01em; }
+h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
 p { margin: 0; }
 
 .app {
@@ -101,7 +108,7 @@ p { margin: 0; }
 /* ---------- Cartões ---------- */
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px;
+  padding: 16px; box-shadow: var(--shadow); margin-bottom: 12px;
 }
 .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
 .card-title { font-size: 15px; font-weight: 700; }
@@ -120,8 +127,9 @@ p { margin: 0; }
 /* ---------- Botões ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  border: 0; border-radius: 14px; padding: 12px 16px; font-weight: 700; cursor: pointer;
-  background: var(--primary); color: var(--primary-ink); transition: transform .08s, opacity .15s;
+  border: 0; border-radius: 13px; padding: 12px 16px; font-weight: 700; cursor: pointer;
+  background: var(--primary); color: var(--primary-ink);
+  transition: transform .12s cubic-bezier(.22, 1, .36, 1), background .16s, opacity .16s;
 }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -226,10 +234,15 @@ textarea.input { resize: vertical; min-height: 120px; font-family: ui-monospace,
 .nav button {
   border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px;
   font-size: 10.5px; font-weight: 600; color: var(--text-2); cursor: pointer; padding: 6px 2px; min-width: 0;
+  position: relative; transition: color .15s;
 }
 .nav button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .nav button svg { width: 22px; height: 22px; flex: none; }
 .nav button.active { color: var(--primary); }
+.nav button.active::before {
+  content: ''; position: absolute; top: 0; width: 22px; height: 2.5px;
+  border-radius: 99px; background: var(--primary);
+}
 .nav .plus {
   width: 54px; height: 40px; margin: 0 auto; border-radius: 12px; background: var(--primary); color: #fff;
   display: grid; place-items: center; padding: 0; box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 40%, transparent);
@@ -367,21 +380,77 @@ textarea.input { resize: vertical; min-height: 120px; font-family: ui-monospace,
 .sc-ex { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; font-size: 13.5px; border-top: 1px solid rgba(150, 140, 180, .18); }
 .sc-ex:first-of-type { border-top: 0; padding-top: 0; }
 
-/* ---------- Cardio ---------- */
+/* ---------- Cardio (interface atlética limpa) ---------- */
+.cardio-today-pill {
+  font-size: 12px; font-weight: 700; color: var(--text-2);
+  background: var(--surface-2); border: 1px solid var(--border);
+  padding: 5px 10px; border-radius: 999px; font-variant-numeric: tabular-nums;
+}
+.cardio-rail {
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; margin: 0 -2px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.cardio-rail::-webkit-scrollbar { display: none; }
+.cardio-pill {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+  border-radius: 999px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+.cardio-pill.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.cardio-pill .step-dot { opacity: .6; }
+.cardio-pill.on .step-dot { opacity: .9; }
+
+.cardio-stage { padding: 18px; transition: border-color .2s; }
+.cardio-stage.is-running { border-color: var(--primary); }
+.cardio-stage-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.cardio-badge {
+  width: 34px; height: 34px; border-radius: 10px; flex: none;
+  display: inline-grid; place-items: center;
+  background: var(--primary-soft); color: var(--primary);
+}
+.live-indicator {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700;
+  color: var(--primary); background: var(--primary-soft); padding: 4px 10px; border-radius: 999px;
+}
+.live-indicator i {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--primary);
+  animation: pulseDot 1.4s ease-in-out infinite;
+}
+@keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
+
+.cardio-mode-tabs { margin-bottom: 14px; }
+.cardio-presets { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px; }
+.cardio-readout { padding: 14px 0 18px; text-align: center; }
 .cardio-timer {
-  font-size: clamp(38px, 12vw, 52px); font-weight: 800; letter-spacing: -.03em;
-  font-variant-numeric: tabular-nums; text-align: center; line-height: 1.05;
-  color: var(--primary); margin: 10px 0 6px;
+  font-size: 52px; font-weight: 800; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums; line-height: 1; color: var(--text);
 }
-.cardio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.cardio-opt {
-  border: 1px solid var(--border); background: var(--surface-2); border-radius: 14px;
-  padding: 10px 6px; text-align: center; cursor: pointer; display: flex; flex-direction: column;
-  align-items: center; gap: 4px; transition: border-color .15s, background .15s;
+.cardio-stage.is-running .cardio-timer { color: var(--primary); }
+.cardio-manual-box { padding: 8px 0 14px; }
+.cardio-manual-input { font-size: 24px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+
+.telemetry-strip {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  padding: 12px 0; margin-bottom: 16px;
 }
-.cardio-opt .em { font-size: 22px; line-height: 1; }
-.cardio-opt .nm { font-size: 11.5px; font-weight: 700; line-height: 1.2; }
-.cardio-opt.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.tel-col { display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
+.tel-col + .tel-col::before {
+  content: ''; position: absolute; left: 0; top: 15%; bottom: 15%; width: 1px; background: var(--border);
+}
+.tel-val { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.tel-val.accent { color: var(--primary); }
+.tel-lbl { font-size: 11px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+.cardio-params { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
+.param-lbl { display: block; font-size: 12px; color: var(--text-2); font-weight: 600; margin-bottom: 5px; }
+.cardio-history { margin-top: 4px; }
+
+.photo-prompt-ico {
+  width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 12px;
+  display: grid; place-items: center; background: var(--primary-soft); color: var(--primary);
+}
 
 /* ---------- Marcos de sequência ---------- */
 .streak-card {
@@ -406,7 +475,7 @@ textarea.input { resize: vertical; min-height: 120px; font-family: ui-monospace,
   .day { padding: 7px 0 6px; border-radius: 12px; }
   .day .dn { font-size: 14px; }
   .measure-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cardio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cardio-timer { font-size: 44px; }
   .ex-list { max-width: 66%; }
   .hero .hero-cat { width: 92px; }
   .nav button { font-size: 10px; }

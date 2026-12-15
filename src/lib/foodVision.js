@@ -1,5 +1,5 @@
 // Análise de fotos de refeições via Google Gemini (chave individual do usuário)
-const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
 
 const PROMPT = `Analise esta foto de refeição e identifique cada alimento visível no prato ou embalagem.
 Estime a quantidade em gramas (ou ml para bebidas) e os valores nutricionais de cada item (calorias em kcal, proteína, carboidratos e gorduras em gramas).

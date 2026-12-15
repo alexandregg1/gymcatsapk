@@ -35,6 +35,16 @@ export const IPause = (p) => <S {...p}><rect x="6" y="4" width="4" height="16" r
 export const IStop = (p) => <S {...p}><rect x="6" y="6" width="12" height="12" rx="2" /></S>;
 export const ILock = (p) => <S {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></S>;
 export const ICamera = (p) => <S {...p}><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z" /><circle cx="12" cy="13" r="3.5" /></S>;
+export const IRun = (p) => <S {...p}><circle cx="15" cy="4.5" r="1.5" /><path d="m9 9 3-1 3 2.5 3 .5M12 8l-2 5 4 2-1.5 5M10 13l-3.5 3-1.5-.5" /></S>;
+export const IWalk = (p) => <S {...p}><circle cx="13" cy="4.5" r="1.5" /><path d="M12.5 8.5 10 13l3 2.5v4.5M10 13l-2 6.5M10 9.5l2.5-1 2.5 2.5" /></S>;
+export const IBike = (p) => <S {...p}><circle cx="5.5" cy="17" r="3.5" /><circle cx="18.5" cy="17" r="3.5" /><path d="M15 6h2l1.5 11M5.5 17 10 9h5l-3 8h-1.5M10 9 8.5 6H7" /></S>;
+export const IStairs = (p) => <S {...p}><path d="M4 19h4v-4h4v-4h4V7h4" /></S>;
+export const IRope = (p) => <S {...p}><path d="M6 17V9a6 6 0 0 1 12 0v8" /><path d="M4 17h4M16 17h4M8 14c1.5 4 6.5 4 8 0" /></S>;
+export const IElliptical = (p) => <S {...p}><ellipse cx="12" cy="15" rx="7" ry="4" /><path d="M15 4v11M9 8v7" /></S>;
+export const IFlameStroke = (p) => <S {...p}><path d="M12 3c.8 3-1 4.8-2.6 6.6A6 6 0 0 0 12 21a6 6 0 0 0 5.5-6.2c-.1-2.6-1.5-4.2-2.6-5.6-.3 1.4-1 2.3-2 2.8.5-3.2-.2-6.2-.9-9Z" /></S>;
+export const ICoffee = (p) => <S {...p}><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z" /><path d="M16 9h2a2.5 2.5 0 0 1 0 5h-2M8 4v2M12 4v2" /></S>;
+export const IUtensils = (p) => <S {...p}><path d="M6 4v7a2 2 0 0 0 4 0V4M8 4v16M16 4v16M16 4c2.5 1 3 3.5 3 6h-3" /></S>;
+export const IMoon = (p) => <S {...p}><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z" /></S>;
 
 /** Foguinho roxo da sequência */
 export const Flame = ({ active = true, ...p }) => (

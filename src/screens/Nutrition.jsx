@@ -4,8 +4,15 @@ import { todayKey, toKey, fromKey, addDays, fmtLong, uid } from '../lib/date.js'
 import { FOODS, scaleFood } from '../lib/foods.js';
 import { analyzeMealPhoto } from '../lib/foodVision.js';
 import { Ring, Sheet, Progress, toast, fmtNum } from '../components/UI.jsx';
-import { IChevL, IChevR, IPlus, ITrash, ISettings, ICamera } from '../components/Icons.jsx';
+import { IChevL, IChevR, IPlus, ITrash, ISettings, ICamera, ICoffee, IUtensils, IMoon, IApple } from '../components/Icons.jsx';
 import { WaterCard } from './Home.jsx';
+
+const MEAL_ICONS = {
+  breakfast: ICoffee,
+  lunch: IUtensils,
+  dinner: IMoon,
+  snacks: IApple,
+};
 
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -65,11 +72,12 @@ export default function Nutrition() {
       {MEALS.map((m) => {
         const items = meals[m.key];
         const kcal = items.reduce((t, f) => t + (+f.kcal || 0), 0);
+        const MealIcon = MEAL_ICONS[m.key] || IUtensils;
         return (
           <div className="card" key={m.key}>
             <div className="card-head" style={{ marginBottom: items.length ? 6 : 0 }}>
-              <div className="row" style={{ gap: 8 }}>
-                <span style={{ fontSize: 20 }}>{m.icon}</span>
+              <div className="row" style={{ gap: 10 }}>
+                <span className="cardio-badge"><MealIcon width="17" height="17" /></span>
                 <div>
                   <div className="card-title">{m.label}</div>
                   <div className="muted tiny">{fmtNum(kcal)} kcal</div>
@@ -302,9 +310,9 @@ function PhotoFoodSheet({ meal, day, onClose }) {
       <input ref={galRef} type="file" accept="image/*" hidden onChange={handleFile} />
 
       {!result && (
-        <div className="center" style={{ padding: '10px 0 6px' }}>
-          <div style={{ fontSize: 44, marginBottom: 8 }}>🍽️</div>
-          <p className="small muted" style={{ marginBottom: 14 }}>
+        <div className="center" style={{ padding: '12px 0 6px' }}>
+          <div className="photo-prompt-ico"><ICamera width="26" height="26" /></div>
+          <p className="small muted" style={{ marginBottom: 16 }}>
             {busy ? 'Analisando sua refeição com Gemini…' : 'Tire uma foto do prato ou escolha da galeria para estimar calorias e macros.'}
           </p>
           <div className="grid2" style={{ gap: 8 }}>
