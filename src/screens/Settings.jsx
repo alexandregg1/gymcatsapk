@@ -258,7 +258,7 @@ export default function Settings() {
           {data.settings.groqApiKey && <span className="tag">Configurada</span>}
         </div>
         <p className="muted small" style={{ marginBottom: 10 }}>
-          Use sua chave gratuita da Groq (Llama 4 Vision) para estimar alimentos, calorias e macros a partir de fotos das refeições.
+          Use sua chave gratuita da Groq para estimar alimentos, calorias e macros a partir de fotos das refeições.
         </p>
         <label className="field">
           <span>Chave individual da API Groq</span>

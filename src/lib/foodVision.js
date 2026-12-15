@@ -1,8 +1,10 @@
-// Análise de fotos de refeições via Groq (Llama 4 Vision · chave individual gratuita)
-const ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+// Análise de fotos de refeições via Groq Vision (chave individual gratuita)
+const BASE = 'https://api.groq.com/openai/v1';
+const ENDPOINT = `${BASE}/chat/completions`;
 const MODELS = [
+  'qwen/qwen3.8-27b',
+  'meta-models/muse-spark-open',
   'meta-llama/llama-4-scout-17b-16e-instruct',
-  'meta-llama/llama-4-maverick-17b-128e-instruct',
 ];
 
 const PROMPT = `Analise esta foto de refeição e identifique cada alimento visível no prato ou embalagem.
@@ -40,6 +42,18 @@ async function compressImage(file, maxDim = 1024, quality = 0.82) {
   }
 }
 
+function parseJsonResponse(raw) {
+  const noThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const noFence = noThink.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+  try {
+    return JSON.parse(noFence);
+  } catch {
+    const m = noFence.match(/\{[\s\S]*\}/);
+    if (m) return JSON.parse(m[0]);
+    throw new Error('Não foi possível interpretar a resposta da IA');
+  }
+}
+
 async function callGroq(model, apiKey, dataUrl) {
   const res = await fetch(ENDPOINT, {
     method: 'POST',
@@ -71,8 +85,36 @@ async function callGroq(model, apiKey, dataUrl) {
   }
   const text = (json?.choices?.[0]?.message?.content || '').trim();
   if (!text) throw new Error('Resposta vazia da IA');
-  const cleaned = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
-  return JSON.parse(cleaned);
+  return parseJsonResponse(text);
+}
+
+/** Caso os modelos fixos sejam aposentados no futuro, busca modelos ativos direto na conta Groq */
+async function discoverFallbackModels(apiKey, alreadyTried) {
+  try {
+    const res = await fetch(`${BASE}/models`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const ids = (json?.data || [])
+      .map((m) => m.id)
+      .filter((id) => id && !alreadyTried.has(id) && !/whisper|tts|guard|safeguard|embed|orpheus|playai/i.test(id));
+    return ids.filter((id) => /vision|vl|qwen3|muse|scout|maverick|multimodal|pixtral/i.test(id)).slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+function normalizeResult(parsed, dataUrl) {
+  const items = (Array.isArray(parsed?.items) ? parsed.items : [])
+    .filter((it) => it && it.name)
+    .map((it) => ({
+      name: String(it.name).trim(),
+      qty: Math.max(0, Math.round(+it.qty || 0)),
+      kcal: Math.max(0, Math.round(+it.kcal || 0)),
+      protein: Math.max(0, Math.round((+it.protein || 0) * 10) / 10),
+      carbs: Math.max(0, Math.round((+it.carbs || 0) * 10) / 10),
+      fat: Math.max(0, Math.round((+it.fat || 0) * 10) / 10),
+    }));
+  return { items, note: parsed?.note || '', previewUrl: dataUrl };
 }
 
 /**
@@ -84,26 +126,28 @@ export async function analyzeMealPhoto(file, apiKey) {
   if (!key) throw new Error('Configure sua chave gratuita da API Groq antes de analisar fotos.');
 
   const { dataUrl } = await compressImage(file);
+  const tried = new Set();
+  const queue = [...MODELS];
+  let discovered = false;
   let lastErr;
-  for (const model of MODELS) {
+
+  while (queue.length) {
+    const model = queue.shift();
+    if (tried.has(model)) continue;
+    tried.add(model);
     try {
       const parsed = await callGroq(model, key, dataUrl);
-      const items = (Array.isArray(parsed?.items) ? parsed.items : [])
-        .filter((it) => it && it.name)
-        .map((it) => ({
-          name: String(it.name).trim(),
-          qty: Math.max(0, Math.round(+it.qty || 0)),
-          kcal: Math.max(0, Math.round(+it.kcal || 0)),
-          protein: Math.max(0, Math.round((+it.protein || 0) * 10) / 10),
-          carbs: Math.max(0, Math.round((+it.carbs || 0) * 10) / 10),
-          fat: Math.max(0, Math.round((+it.fat || 0) * 10) / 10),
-        }));
-      return { items, note: parsed?.note || '', previewUrl: dataUrl };
+      return normalizeResult(parsed, dataUrl);
     } catch (e) {
       lastErr = e;
-      if (e.status !== 404 && e.status !== 400 && e.status !== 503) break;
+      if (e.status === 401 || e.status === 403 || e.status === 429) break;
+      if (!queue.length && !discovered) {
+        discovered = true;
+        queue.push(...(await discoverFallbackModels(key, tried)));
+      }
     }
   }
+
   if (lastErr?.status === 401 || lastErr?.status === 403) {
     throw new Error('Chave da API Groq inválida. Confira em Configurações (começa com gsk_...).');
   }
