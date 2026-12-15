@@ -17,7 +17,7 @@ export default function Settings() {
   const [pin, setPin] = useState('');
   const [goals, setGoals] = useState(false);
   const [clientId, setClientId] = useState(data.settings.google.clientId);
-  const [geminiKey, setGeminiKey] = useState(data.settings.geminiApiKey || '');
+  const [groqKey, setGroqKey] = useState(data.settings.groqApiKey || '');
   const fileRef = useRef();
   const n = data.settings.notifications;
   const g = data.settings.google;
@@ -251,31 +251,31 @@ export default function Settings() {
         )}
       </div>
 
-      {/* Nutrição por foto (Gemini IA) */}
+      {/* Nutrição por foto (Groq IA) */}
       <div className="card">
         <div className="card-head">
-          <div className="card-title">Nutrição por foto (Gemini IA)</div>
-          {data.settings.geminiApiKey && <span className="tag">Configurada</span>}
+          <div className="card-title">Nutrição por foto (Groq IA)</div>
+          {data.settings.groqApiKey && <span className="tag">Configurada</span>}
         </div>
         <p className="muted small" style={{ marginBottom: 10 }}>
-          Use sua chave gratuita do Google Gemini para identificar alimentos, calorias e macros a partir de fotos das refeições.
+          Use sua chave gratuita da Groq (Llama 4 Vision) para estimar alimentos, calorias e macros a partir de fotos das refeições.
         </p>
         <label className="field">
-          <span>Chave individual da API Gemini</span>
+          <span>Chave individual da API Groq</span>
           <div className="row">
-            <input className="input sm" type="password" value={geminiKey} placeholder="AIzaSy..." onChange={(e) => setGeminiKey(e.target.value)} />
+            <input className="input sm" type="password" value={groqKey} placeholder="gsk_..." onChange={(e) => setGroqKey(e.target.value)} />
             <button className="btn sm" onClick={() => {
-              update((d) => { d.settings.geminiApiKey = geminiKey.trim(); });
-              toast(geminiKey.trim() ? 'Chave Gemini salva!' : 'Chave Gemini removida');
+              update((d) => { d.settings.groqApiKey = groqKey.trim(); });
+              toast(groqKey.trim() ? 'Chave Groq salva!' : 'Chave Groq removida');
             }}>Salvar</button>
           </div>
         </label>
         <details style={{ marginTop: 4 }}>
           <summary className="small link">Como obter minha chave gratuita?</summary>
           <ol className="small muted" style={{ paddingLeft: 18, marginBottom: 0 }}>
-            <li>Acesse <b>aistudio.google.com/apikey</b> com sua conta Google.</li>
-            <li>Clique em <b>Criar chave de API</b> (Create API key).</li>
-            <li>Copie a chave e cole no campo acima. Ela fica salva apenas neste aparelho.</li>
+            <li>Acesse <b>console.groq.com/keys</b> (pode entrar com sua conta Google).</li>
+            <li>Clique em <b>Create API Key</b> e escolha um nome (ex.: GymCats).</li>
+            <li>Copie a chave (<code>gsk_...</code>) e cole no campo acima. Ela fica salva apenas neste aparelho.</li>
           </ol>
         </details>
       </div>

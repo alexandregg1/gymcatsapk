@@ -220,7 +220,7 @@ function AddFood({ meal, day, onClose, onPhoto }) {
 function PhotoFoodSheet({ meal, day, onClose }) {
   const { data, update } = useStore();
   const label = MEALS.find((m) => m.key === meal).label;
-  const savedKey = data.settings.geminiApiKey || '';
+  const savedKey = data.settings.groqApiKey || '';
   const [apiKeyInput, setApiKeyInput] = useState(savedKey);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -230,9 +230,9 @@ function PhotoFoodSheet({ meal, day, onClose }) {
 
   const saveKey = () => {
     const k = apiKeyInput.trim();
-    if (!k) return toast('Cole sua chave da API do Gemini');
-    update((d) => { d.settings.geminiApiKey = k; });
-    toast('Chave Gemini salva!');
+    if (!k) return toast('Cole sua chave da API Groq');
+    update((d) => { d.settings.groqApiKey = k; });
+    toast('Chave Groq salva!');
   };
 
   const handleFile = async (e) => {
@@ -285,19 +285,19 @@ function PhotoFoodSheet({ meal, day, onClose }) {
     return (
       <Sheet title={`Foto · ${label}`} onClose={onClose}>
         <p className="small muted" style={{ marginBottom: 12 }}>
-          Para identificar alimentos e macros pela foto, cole sua chave gratuita do <b>Google Gemini</b> (cada usuário usa sua própria chave):
+          Para estimar alimentos, calorias e macros pela foto, cole sua chave gratuita da <b>Groq</b> (cada usuário usa sua própria chave):
         </p>
         <label className="field">
-          <span>Chave da API Gemini</span>
-          <input className="input" type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="AIzaSy..." autoFocus />
+          <span>Chave da API Groq</span>
+          <input className="input" type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="gsk_..." autoFocus />
         </label>
         <button className="btn block" onClick={saveKey}>Salvar chave e continuar</button>
         <details style={{ marginTop: 12 }}>
           <summary className="small link">Como pegar minha chave gratuita?</summary>
           <ol className="small muted" style={{ paddingLeft: 18, marginBottom: 0 }}>
-            <li>Acesse <b>aistudio.google.com/apikey</b> com sua conta Google.</li>
-            <li>Toque em <b>Criar chave de API</b> (Create API key).</li>
-            <li>Copie a chave que começa com <code>AIza...</code> e cole acima.</li>
+            <li>Acesse <b>console.groq.com/keys</b> (pode entrar com sua conta Google).</li>
+            <li>Toque em <b>Create API Key</b> e dê qualquer nome (ex.: GymCats).</li>
+            <li>Copie a chave que começa com <code>gsk_...</code> e cole acima.</li>
           </ol>
         </details>
       </Sheet>
@@ -313,7 +313,7 @@ function PhotoFoodSheet({ meal, day, onClose }) {
         <div className="center" style={{ padding: '12px 0 6px' }}>
           <div className="photo-prompt-ico"><ICamera width="26" height="26" /></div>
           <p className="small muted" style={{ marginBottom: 16 }}>
-            {busy ? 'Analisando sua refeição com Gemini…' : 'Tire uma foto do prato ou escolha da galeria para estimar calorias e macros.'}
+            {busy ? 'Analisando sua refeição…' : 'Tire uma foto do prato ou escolha da galeria para estimar calorias e macros.'}
           </p>
           <div className="grid2" style={{ gap: 8 }}>
             <button className="btn" disabled={busy} onClick={() => camRef.current.click()}><ICamera width="17" height="17" /> Tirar foto</button>
