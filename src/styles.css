@@ -481,3 +481,59 @@ textarea.input { resize: vertical; min-height: 120px; font-family: ui-monospace,
   .nav button { font-size: 10px; }
   .nav .plus { width: 48px; height: 38px; }
 }
+
+
+/* ---------- Seletor visual de exercícios (ExerciseDB + GymCats) ---------- */
+.ex-fav-filter {
+  width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-2); display: grid; place-items: center; cursor: pointer; flex: none;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.ex-fav-filter.active {
+  background: var(--primary); color: var(--primary-ink); border-color: var(--primary);
+}
+.ex-fav-on { color: var(--primary) !important; }
+.ex-picker-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px;
+}
+.ex-muscle-card {
+  border: 1px solid var(--border); background: var(--surface-2); border-radius: 16px;
+  padding: 12px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+  transition: border-color .15s, transform .1s;
+}
+.ex-muscle-card:active { transform: scale(.97); border-color: var(--primary); }
+.ex-muscle-preview {
+  position: relative; width: 64px; height: 64px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  display: grid; place-items: center; overflow: hidden;
+}
+.ex-muscle-preview img.base,
+.ex-muscle-preview img.hi {
+  position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: contain;
+}
+.ex-muscle-preview img.base { opacity: .45; }
+.ex-muscle-preview img.hi { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--primary) 55%, transparent)); }
+.ex-muscle-name { font-weight: 700; font-size: 14.5px; color: var(--text); }
+.ex-thumb {
+  width: 46px; height: 46px; border-radius: 10px; object-fit: cover; flex: none;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.ex-thumb.placeholder {
+  display: grid; place-items: center; font-weight: 800; font-size: 13px;
+  color: var(--primary); background: var(--primary-soft); border-color: transparent;
+}
+.ex-gif-box {
+  background: #ffffff; border-radius: 14px; border: 1px solid var(--border);
+  padding: 8px; margin-bottom: 12px; display: grid; place-items: center;
+}
+.ex-gif-box img { max-height: 220px; border-radius: 10px; object-fit: contain; }
+
+/* ---------- Permissão de galeria (foto de perfil) ---------- */
+.perm-option {
+  width: 100%; text-align: left; border: 1px solid var(--border); background: var(--surface-2);
+  border-radius: 14px; padding: 12px 14px; cursor: pointer; display: block; margin-bottom: 8px;
+  transition: border-color .15s, background .15s;
+}
+.perm-option.active {
+  border-color: var(--primary); background: var(--primary-soft);
+}

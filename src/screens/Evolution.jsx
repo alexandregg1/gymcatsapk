@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useStore, logsInRange, sortByDate } from '../lib/store.jsx';
+import { useStore, logsInRange, sortByDate, latestWeightKg } from '../lib/store.jsx';
 import { fmtShort, todayKey, WEEKDAYS_SHORT, uid, fromKey } from '../lib/date.js';
 import { MUSCLES } from '../lib/muscles.js';
 import { LineChart, BarChart } from '../components/Charts.jsx';
 import MuscleMap from '../components/MuscleMap.jsx';
-import { Sheet, toast, fmtNum } from '../components/UI.jsx';
+import { Progress as ProgressBar, Sheet, toast, fmtNum } from '../components/UI.jsx';
 import { ITrash, IPlus } from '../components/Icons.jsx';
 
 export default function Evolution() {
@@ -180,6 +180,8 @@ const FIELD = Object.fromEntries(MEASURE_FIELDS.map((f) => [f.k, f]));
 function Measures() {
   const { data, update } = useStore();
   const [form, setForm] = useState(null);
+  const [goalSheet, setGoalSheet] = useState(false);
+  const [goalInput, setGoalInput] = useState('');
   const [metric, setMetric] = useState('weight');
   const list = sortByDate(data.measurements);
   const last = list[list.length - 1];
@@ -224,10 +226,106 @@ function Measures() {
   };
 
   const groups = [...new Set(MEASURE_FIELDS.map((f) => f.group))];
+  const currentWeight = latest.weight ?? latestWeightKg(data);
+  const weightGoal = data.settings.weightGoal;
+  const weightGoalStart = data.settings.weightGoalStart ?? currentWeight;
+  const isGain = weightGoal != null && weightGoal > weightGoalStart;
+  const isLoss = weightGoal != null && weightGoal < weightGoalStart;
+  const weightDiff = weightGoal != null ? weightGoal - currentWeight : 0;
+  const reachedGoal = weightGoal != null && (
+    Math.abs(weightDiff) <= 0.2 ||
+    (isGain && currentWeight >= weightGoal) ||
+    (isLoss && currentWeight <= weightGoal)
+  );
+  const goalPct = (() => {
+    if (weightGoal == null) return 0;
+    if (reachedGoal) return 100;
+    const totalSpan = Math.abs(weightGoal - weightGoalStart);
+    if (totalSpan < 0.1) return 0;
+    const moved = isGain ? currentWeight - weightGoalStart : weightGoalStart - currentWeight;
+    return Math.max(0, Math.min(100, Math.round((moved / totalSpan) * 100)));
+  })();
+
+  const openGoal = () => {
+    setGoalInput(weightGoal != null ? String(weightGoal) : '');
+    setGoalSheet(true);
+  };
+
+  const saveWeightGoal = () => {
+    const val = goalInput.trim() === '' ? null : Math.max(20, Math.min(350, +goalInput || 0));
+    update((d) => {
+      d.settings.weightGoal = val;
+      d.settings.weightGoalStart = val != null ? currentWeight : null;
+    });
+    setGoalSheet(false);
+    toast(val != null ? `Meta de peso definida: ${fmtNum(val, 1)} kg` : 'Meta de peso removida');
+  };
 
   return (
     <>
       <button className="btn block" style={{ marginBottom: 14 }} onClick={openNew}><IPlus width="16" height="16" /> Nova medição</button>
+
+      {/* Meta de peso (ganho ou perda) */}
+      <div className="card">
+        <div className="card-head" style={{ marginBottom: 8 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <div className="card-title">Meta de peso</div>
+            {weightGoal != null && (
+              <span className="tag">
+                {reachedGoal ? 'Atingida 🎉' : weightDiff > 0 ? 'Ganho' : 'Perda'}
+              </span>
+            )}
+          </div>
+          <button className="link small" onClick={openGoal}>{weightGoal != null ? 'Alterar' : 'Definir'}</button>
+        </div>
+        {weightGoal != null ? (
+          <>
+            <div className="row between" style={{ marginBottom: 8 }}>
+              <div>
+                <div className="muted tiny">Atual</div>
+                <b style={{ fontSize: 18 }}>{fmtNum(currentWeight, 1)} kg</b>
+              </div>
+              <div className="center">
+                <div className="muted tiny">{reachedGoal ? 'Status' : weightDiff > 0 ? 'Falta ganhar' : 'Falta perder'}</div>
+                <b className="small" style={{ color: 'var(--primary)' }}>
+                  {reachedGoal ? 'Meta batida!' : `${fmtNum(Math.abs(weightDiff), 1)} kg`}
+                </b>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div className="muted tiny">Meta</div>
+                <b style={{ fontSize: 18 }}>{fmtNum(weightGoal, 1)} kg</b>
+              </div>
+            </div>
+            <ProgressBar value={goalPct} max={100} />
+            <div className="row between muted tiny" style={{ marginTop: 6 }}>
+              <span>Início: {fmtNum(weightGoalStart, 1)} kg</span>
+              <span>{goalPct}%</span>
+            </div>
+          </>
+        ) : (
+          <p className="muted small">
+            Defina um peso alvo (maior para ganho de massa ou menor para emagrecimento) e acompanhe seu progresso aqui.
+          </p>
+        )}
+      </div>
+
+      {goalSheet && (
+        <Sheet title="Meta de peso" onClose={() => setGoalSheet(false)}>
+          <p className="muted small" style={{ marginBottom: 10 }}>
+            Peso atual: <b>{fmtNum(currentWeight, 1)} kg</b>. Você pode definir uma meta maior (ganho) ou menor (perda).
+          </p>
+          <label className="field">
+            <span>Peso desejado (kg)</span>
+            <input className="input" type="number" inputMode="decimal" step="0.1" value={goalInput} placeholder="Ex.: 65 ou 82" onChange={(e) => setGoalInput(e.target.value)} autoFocus />
+          </label>
+          <button className="btn block" onClick={saveWeightGoal}>Salvar meta</button>
+          {weightGoal != null && (
+            <button className="btn danger block" style={{ marginTop: 8 }} onClick={() => { setGoalInput(''); update((d) => { d.settings.weightGoal = null; d.settings.weightGoalStart = null; }); setGoalSheet(false); toast('Meta removida'); }}>
+              Remover meta
+            </button>
+          )}
+        </Sheet>
+      )}
 
       {!last ? (
         <div className="card empty">

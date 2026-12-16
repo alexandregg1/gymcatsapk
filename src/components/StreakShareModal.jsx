@@ -87,6 +87,9 @@ export default function StreakShareModal({ streak, onClose }) {
             Faltam {Math.max(1, MIN_SHARE_STREAK - streak)} dia(s) para desbloquear o compartilhamento
           </div>
         )}
+        <div className="tiny" style={{ opacity: 0.65, marginTop: 10 }}>
+          Conta qualquer registro no GymCats: treino, nutrição, cardio, água, passos ou medidas.
+        </div>
       </div>
 
       {/* Botões de compartilhamento (liberados a partir de 7 dias) */}

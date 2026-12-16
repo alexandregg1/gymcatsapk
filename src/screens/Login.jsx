@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
-import { useStore, AVATARS, avatarUrl, hashPin } from '../lib/store.jsx';
+import { useStore, AVATARS, avatarUrl, isCustomAvatar, hashPin } from '../lib/store.jsx';
+import { requestGalleryAccess, compressAvatarFile } from '../lib/galleryAvatar.js';
+import GalleryPermissionSheet from '../components/GalleryPermissionSheet.jsx';
 import { toast } from '../components/UI.jsx';
 
 export default function Login() {
@@ -9,8 +11,34 @@ export default function Login() {
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [avatar, setAvatar] = useState(AVATARS[0]);
+  const [galleryPerm, setGalleryPerm] = useState(null);
+  const [gallerySheet, setGallerySheet] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef();
+  const avatarFileRef = useRef();
+
+  const handleGalleryPermission = async (level) => {
+    setGallerySheet(false);
+    const res = await requestGalleryAccess(level);
+    const finalLevel = res?.level || level;
+    setGalleryPerm(finalLevel);
+    if (finalLevel === 'none' || !res?.granted) {
+      toast('Sem acesso à galeria — use os avatares do GymCats');
+      return;
+    }
+    avatarFileRef.current?.click();
+  };
+
+  const handleAvatarFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      setAvatar(await compressAvatarFile(f));
+    } catch (err) {
+      toast(err?.message || 'Não foi possível carregar a foto');
+    }
+  };
 
   const submitCreate = async (e) => {
     e.preventDefault();
@@ -71,7 +99,7 @@ export default function Login() {
       {mode === 'pin' && selected && (
         <form onSubmit={submitPin} className="card">
           <div className="center" style={{ marginBottom: 12 }}>
-            <img src={avatarUrl(selected.avatar)} alt="" className="pixel" style={{ width: 72, height: 72, borderRadius: '50%', margin: '0 auto 8px' }} />
+            <img src={avatarUrl(selected.avatar)} alt="" className={isCustomAvatar(selected.avatar) ? '' : 'pixel'} style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', margin: '0 auto 8px' }} />
             <b>{selected.name}</b>
           </div>
           <input className="input pin-input" type="password" inputMode="numeric" autoFocus maxLength={6} value={pin}
@@ -91,7 +119,25 @@ export default function Login() {
                 <img src={avatarUrl(a)} alt="" />
               </button>
             ))}
+            {isCustomAvatar(avatar) && (
+              <button type="button" className="on" onClick={() => setGallerySheet(true)}>
+                <img src={avatarUrl(avatar)} alt="" style={{ objectFit: 'cover', borderRadius: '50%' }} />
+              </button>
+            )}
           </div>
+          <div className="center" style={{ marginBottom: 12 }}>
+            <button type="button" className="btn ghost sm" onClick={() => setGallerySheet(true)}>
+              Escolher foto da galeria
+            </button>
+          </div>
+          <input ref={avatarFileRef} type="file" accept="image/*" hidden onChange={handleAvatarFile} />
+          {gallerySheet && (
+            <GalleryPermissionSheet
+              current={galleryPerm}
+              onChoose={handleGalleryPermission}
+              onClose={() => setGallerySheet(false)}
+            />
+          )}
           <label className="field">
             <span>Nome</span>
             <input className="input" value={name} onChange={(e) => { setName(e.target.value); setError(''); }} placeholder="Como quer ser chamado?" autoFocus />

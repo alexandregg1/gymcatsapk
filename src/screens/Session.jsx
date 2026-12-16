@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore, computeStreak } from '../lib/store.jsx';
 import { fmtDuration, todayKey, uid } from '../lib/date.js';
-import { MUSCLES, MUSCLE_KEYS, EXERCISE_LIBRARY, guessMuscle } from '../lib/muscles.js';
+import { MUSCLES } from '../lib/muscles.js';
+import ExercisePicker from '../components/ExercisePicker.jsx';
 import { sessionExerciseFrom } from '../lib/session.js';
 import { navigate } from '../lib/router.js';
 import { pushWorkout, isNativeHealth } from '../lib/googleHealth.js';
 import { notify } from '../lib/notifications.js';
-import { Sheet, toast } from '../components/UI.jsx';
+import { toast } from '../components/UI.jsx';
 import { ICheck, IPlus, ITrash, IX, ITimer } from '../components/Icons.jsx';
-
-const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export default function Session() {
   const { data, update } = useStore();
@@ -81,7 +80,7 @@ export default function Session() {
       d.logs.push(log);
       d.activeSession = null;
     });
-    toast(`Treino concluído! 🔥 Sequência: ${computeStreak([...data.logs, log])} dia(s)`);
+    toast(`Treino concluído! 🔥 Sequência: ${computeStreak({ ...data, logs: [...data.logs, log] })} dia(s)`);
     navigate('compartilhar', { id: log.id });
     const g = data.settings.google;
     if ((isNativeHealth() || g.clientId) && g.connected && g.pushWorkouts) {
@@ -168,37 +167,11 @@ export default function Session() {
       )}
 
       {adding && (
-        <AddExercise
+        <ExercisePicker
           onClose={() => setAdding(false)}
-          onAdd={(ex) => { mut((a) => { a.exercises.push(sessionExerciseFrom(ex, data.logs)); }); setAdding(false); }}
+          onSelect={(ex) => { mut((a) => { a.exercises.push(sessionExerciseFrom({ ...ex, sets: 3, reps: 10, rest: 60 }, data.logs)); }); setAdding(false); }}
         />
       )}
     </>
-  );
-}
-
-function AddExercise({ onClose, onAdd }) {
-  const [q, setQ] = useState('');
-  const [muscle, setMuscle] = useState(null);
-  const results = EXERCISE_LIBRARY.filter((e) => (!q || norm(e.name).includes(norm(q))) && (!muscle || e.muscle === muscle));
-  const custom = () => onAdd({ name: q.trim(), muscle: muscle || guessMuscle(q), sets: 3, reps: 10, rest: 60 });
-  return (
-    <Sheet title="Adicionar exercício" onClose={onClose}>
-      <input className="input" placeholder="Buscar ou digitar exercício" value={q} onChange={(e) => setQ(e.target.value)} autoFocus style={{ marginBottom: 10 }} />
-      <div className="chips" style={{ marginBottom: 10 }}>
-        {MUSCLE_KEYS.map((k) => (
-          <button key={k} className={`chip ${muscle === k ? 'active' : ''}`} onClick={() => setMuscle(muscle === k ? null : k)}>{MUSCLES[k].label}</button>
-        ))}
-      </div>
-      {q.trim() && !EXERCISE_LIBRARY.some((e) => norm(e.name) === norm(q.trim())) && (
-        <button className="btn block sm" style={{ marginBottom: 8 }} onClick={custom}>+ Adicionar “{q.trim()}”</button>
-      )}
-      {results.map((e) => (
-        <div key={e.name} className="list-item" style={{ cursor: 'pointer' }} onClick={() => onAdd({ ...e, sets: 3, reps: 10, rest: 60 })}>
-          <div className="grow"><b className="small">{e.name}</b><div className="muted tiny">{MUSCLES[e.muscle].label}</div></div>
-          <IPlus width="18" height="18" style={{ color: 'var(--primary)' }} />
-        </div>
-      ))}
-    </Sheet>
   );
 }

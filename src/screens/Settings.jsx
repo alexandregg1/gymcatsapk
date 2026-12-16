@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { useStore, AVATARS, avatarUrl } from '../lib/store.jsx';
+import { useStore, AVATARS, avatarUrl, isCustomAvatar } from '../lib/store.jsx';
+import { requestGalleryAccess, compressAvatarFile, GALLERY_LEVEL_LABELS } from '../lib/galleryAvatar.js';
+import GalleryPermissionSheet from '../components/GalleryPermissionSheet.jsx';
 import { navigate } from '../lib/router.js';
 import { requestPermission, notify, notificationsSupported, isNative } from '../lib/notifications.js';
 import { getToken, syncSteps, disconnect, isNativeHealth, openHealthSettings } from '../lib/googleHealth.js';
@@ -17,11 +19,43 @@ export default function Settings() {
   const [name, setName] = useState(user.name);
   const [pin, setPin] = useState('');
   const [goals, setGoals] = useState(false);
+  const [gallerySheet, setGallerySheet] = useState(false);
   const [clientId, setClientId] = useState(data.settings.google.clientId);
   const [groqKey, setGroqKey] = useState(data.settings.groqApiKey || '');
   const fileRef = useRef();
+  const avatarFileRef = useRef();
   const n = data.settings.notifications;
   const g = data.settings.google;
+  const galleryPerm = data.settings.galleryPermission;
+
+  const openGalleryFlow = () => {
+    setGallerySheet(true);
+  };
+
+  const handleGalleryPermission = async (level) => {
+    setGallerySheet(false);
+    const res = await requestGalleryAccess(level);
+    const finalLevel = res?.level || level;
+    update((d) => { d.settings.galleryPermission = finalLevel; });
+    if (finalLevel === 'none' || !res?.granted) {
+      toast('Acesso à galeria desativado — usando avatares do GymCats');
+      return;
+    }
+    avatarFileRef.current?.click();
+  };
+
+  const handleAvatarFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const dataUrl = await compressAvatarFile(f);
+      await updateProfile({ avatar: dataUrl });
+      toast('Foto de perfil atualizada!');
+    } catch (err) {
+      toast(err?.message || 'Não foi possível carregar a foto');
+    }
+  };
   const stepSensorOn = !!data.settings.stepSensor?.enabled;
 
   const toggleStepSensor = async (on) => {
@@ -138,7 +172,28 @@ export default function Settings() {
               <img src={avatarUrl(a)} alt="" />
             </button>
           ))}
+          {isCustomAvatar(user.avatar) && (
+            <button className="on" onClick={openGalleryFlow} title="Foto da galeria">
+              <img src={avatarUrl(user.avatar)} alt="" style={{ objectFit: 'cover', borderRadius: '50%' }} />
+            </button>
+          )}
         </div>
+        <div className="row between" style={{ marginBottom: 12, gap: 8 }}>
+          <button type="button" className="btn ghost sm" onClick={openGalleryFlow}>
+            Escolher da galeria
+          </button>
+          {galleryPerm && (
+            <span className="muted tiny">Galeria: {GALLERY_LEVEL_LABELS[galleryPerm] || galleryPerm}</span>
+          )}
+        </div>
+        <input ref={avatarFileRef} type="file" accept="image/*" hidden onChange={handleAvatarFile} />
+        {gallerySheet && (
+          <GalleryPermissionSheet
+            current={galleryPerm}
+            onChoose={handleGalleryPermission}
+            onClose={() => setGallerySheet(false)}
+          />
+        )}
         <label className="field">
           <span>Nome</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && updateProfile({ name: name.trim() })} />
@@ -173,10 +228,11 @@ export default function Settings() {
           <div className="card-title">Metas diárias</div>
           <button className="link small" onClick={() => setGoals(true)}>Editar</button>
         </div>
-        <div className="grid3">
+        <div className="grid2" style={{ gap: 8 }}>
           <div className="measure-cell"><div className="muted tiny">Calorias</div><div className="v">{fmtNum(data.settings.calorieGoal)}</div></div>
           <div className="measure-cell"><div className="muted tiny">Água (ml)</div><div className="v">{fmtNum(data.settings.waterGoal)}</div></div>
           <div className="measure-cell"><div className="muted tiny">Passos</div><div className="v">{fmtNum(data.settings.stepGoal)}</div></div>
+          <div className="measure-cell"><div className="muted tiny">Meta peso</div><div className="v">{data.settings.weightGoal != null ? `${fmtNum(data.settings.weightGoal, 1)} kg` : '—'}</div></div>
         </div>
       </div>
 

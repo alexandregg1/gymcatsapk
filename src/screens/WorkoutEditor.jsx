@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useStore } from '../lib/store.jsx';
 import { uid, WEEKDAYS_LETTER, WEEKDAYS_SHORT } from '../lib/date.js';
-import { MUSCLES, MUSCLE_KEYS, EXERCISE_LIBRARY, guessMuscle } from '../lib/muscles.js';
+import { MUSCLES, MUSCLE_KEYS, guessMuscle } from '../lib/muscles.js';
+import ExercisePicker from '../components/ExercisePicker.jsx';
 import { extractText, parseWorkoutText, WORKOUT_TITLE_PRESETS } from '../lib/importer.js';
 import { navigate, goBack } from '../lib/router.js';
 import { toast } from '../components/UI.jsx';
 import { IChevL, ITrash, IPlus, IUpload } from '../components/Icons.jsx';
 
 const blankExercise = () => ({ id: uid(), name: '', muscle: 'chest', sets: 3, reps: '10', weight: '', rest: 60 });
-const blankWorkout = () => ({ id: uid(), name: '', days: [], exercises: [blankExercise()] });
+const blankWorkout = () => ({ id: uid(), name: '', days: [], exercises: [] });
 
 export default function WorkoutEditor({ id, mode }) {
   const { data, update } = useStore();
@@ -78,6 +79,7 @@ export default function WorkoutEditor({ id, mode }) {
 }
 
 function WorkoutForm({ w, setW, onRemoveDraft }) {
+  const [pickerTarget, setPickerTarget] = useState(null); // 'add' | index number | null
   const toggleDay = (d) => setW((x) => ({ ...x, days: x.days.includes(d) ? x.days.filter((y) => y !== d) : [...x.days, d].sort() }));
   const setEx = (i, patch) => setW((x) => { x.exercises[i] = { ...x.exercises[i], ...patch }; return x; });
   const move = (i, dir) => setW((x) => {
@@ -86,6 +88,18 @@ function WorkoutForm({ w, setW, onRemoveDraft }) {
     [x.exercises[i], x.exercises[j]] = [x.exercises[j], x.exercises[i]];
     return x;
   });
+
+  const handlePick = (ex) => {
+    if (pickerTarget === 'add') {
+      setW((x) => ({
+        ...x,
+        exercises: [...x.exercises, { ...blankExercise(), name: ex.name, muscle: ex.muscle, ...(ex.gifUrl ? { gifUrl: ex.gifUrl } : {}) }],
+      }));
+    } else if (typeof pickerTarget === 'number') {
+      setEx(pickerTarget, { name: ex.name, muscle: ex.muscle, ...(ex.gifUrl ? { gifUrl: ex.gifUrl } : {}) });
+    }
+    setPickerTarget(null);
+  };
 
   return (
     <>
@@ -114,26 +128,23 @@ function WorkoutForm({ w, setW, onRemoveDraft }) {
         {onRemoveDraft && <button className="btn danger sm" style={{ marginTop: 12 }} onClick={onRemoveDraft}>Descartar este treino</button>}
       </div>
 
-      <datalist id="ex-lib">
-        {EXERCISE_LIBRARY.map((e) => <option key={e.name} value={e.name} />)}
-      </datalist>
-
       <h3 style={{ fontSize: 15, margin: '4px 0 10px' }}>Exercícios ({w.exercises.length})</h3>
       {w.exercises.map((e, i) => (
         <div className="ex-edit" key={e.id}>
           <div className="row" style={{ gap: 6 }}>
             <span className="tag">{i + 1}</span>
             <input
-              className="input sm" list="ex-lib" placeholder="Nome do exercício" value={e.name} style={{ flex: 1 }}
+              className="input sm" placeholder="Toque ou digite o exercício" value={e.name} style={{ flex: 1 }}
               onChange={(ev) => {
                 const name = ev.target.value;
                 const g = guessMuscle(name);
                 setEx(i, { name, ...(g !== 'other' ? { muscle: g } : {}) });
               }}
             />
-            <button className="icon-btn plain" onClick={() => move(i, -1)} aria-label="Subir">↑</button>
-            <button className="icon-btn plain" onClick={() => move(i, 1)} aria-label="Descer">↓</button>
-            <button className="icon-btn plain" onClick={() => setW((x) => ({ ...x, exercises: x.exercises.filter((_, k) => k !== i) }))} aria-label="Remover"><ITrash /></button>
+            <button type="button" className="btn ghost sm" style={{ padding: '6px 9px', fontSize: 12 }} onClick={() => setPickerTarget(i)}>Escolher</button>
+            <button type="button" className="icon-btn plain" onClick={() => move(i, -1)} aria-label="Subir">↑</button>
+            <button type="button" className="icon-btn plain" onClick={() => move(i, 1)} aria-label="Descer">↓</button>
+            <button type="button" className="icon-btn plain" onClick={() => setW((x) => ({ ...x, exercises: x.exercises.filter((_, k) => k !== i) }))} aria-label="Remover"><ITrash /></button>
           </div>
           <div className="nums" style={{ gridTemplateColumns: '1.4fr 1fr 1fr' }}>
             <label>
@@ -151,9 +162,13 @@ function WorkoutForm({ w, setW, onRemoveDraft }) {
           </div>
         </div>
       ))}
-      <button className="btn ghost block" onClick={() => setW((x) => ({ ...x, exercises: [...x.exercises, blankExercise()] }))}>
+      <button type="button" className="btn ghost block" onClick={() => setPickerTarget('add')}>
         <IPlus width="16" height="16" /> Adicionar exercício
       </button>
+
+      {pickerTarget !== null && (
+        <ExercisePicker onClose={() => setPickerTarget(null)} onSelect={handlePick} />
+      )}
     </>
   );
 }

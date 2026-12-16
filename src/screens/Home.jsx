@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useStore, computeStreak, workoutsForWeekday, waterOn, stepsOn, avatarUrl } from '../lib/store.jsx';
+import { useStore, computeStreak, workoutsForWeekday, waterOn, stepsOn, avatarUrl, isCustomAvatar } from '../lib/store.jsx';
 import { weekOf, toKey, todayKey, WEEKDAYS_SHORT, fmtLong, fmtDuration } from '../lib/date.js';
 import { Flame, IDrop, IFoot, IPlay, IRefresh, IEdit, ICheck } from '../components/Icons.jsx';
 import { Progress, Ring, Sheet, toast, fmtNum } from '../components/UI.jsx';
@@ -22,7 +22,7 @@ export default function Home({ onPlus }) {
   const [pick, setPick] = useState(0);
   const [showStreak, setShowStreak] = useState(false);
   const week = weekOf(new Date());
-  const streak = computeStreak(data.logs);
+  const streak = computeStreak(data);
   const trained = new Set(data.logs.map((l) => l.date));
   const selDate = week.find((d) => toKey(d) === sel) || new Date();
   const planned = workoutsForWeekday(data.workouts, selDate.getDay());
@@ -36,12 +36,12 @@ export default function Home({ onPlus }) {
       <header className="topbar">
         <img className="logo" src="./assets/logo-gymcat.png" alt="GymCats" />
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="streak" onClick={() => setShowStreak(true)} title={`${streak} dia(s) seguidos treinando — toque para ver marcos`}>
+          <button type="button" className="streak" onClick={() => setShowStreak(true)} title={`${streak} dia(s) seguidos no GymCats — toque para ver marcos`}>
             <Flame active={streak > 0} />
             {streak}
           </button>
           <button className="avatar-btn" onClick={() => navigate('config')} aria-label="Perfil e configurações">
-            <img className="avatar pixel" src={avatarUrl(user.avatar)} alt="" />
+            <img className={`avatar ${isCustomAvatar(user.avatar) ? '' : 'pixel'}`} src={avatarUrl(user.avatar)} alt="" />
           </button>
         </div>
       </header>

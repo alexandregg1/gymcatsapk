@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useStore, MEALS, mealsOn, nutritionTotals } from '../lib/store.jsx';
+import { useStore, MEALS, mealsOn, nutritionTotals, latestWeightKg } from '../lib/store.jsx';
 import { todayKey, toKey, fromKey, addDays, fmtLong, uid } from '../lib/date.js';
 import { searchFoods, searchOpenFoodFacts, scaleFood } from '../lib/foods.js';
 import { analyzeMealPhoto } from '../lib/foodVision.js';
@@ -413,14 +413,19 @@ function PhotoFoodSheet({ meal, day, onClose }) {
 
 export function GoalsSheet({ onClose }) {
   const { data, update } = useStore();
-  const [v, setV] = useState({ ...data.settings });
+  const [v, setV] = useState({ ...data.settings, weightGoal: data.settings.weightGoal ?? '' });
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const save = () => {
+    const wg = v.weightGoal === '' || v.weightGoal == null ? null : Math.max(20, Math.min(350, +v.weightGoal || 0));
     update((d) => {
       d.settings.calorieGoal = Math.max(500, +v.calorieGoal || 2000);
       d.settings.waterGoal = Math.max(250, +v.waterGoal || 2500);
       d.settings.stepGoal = Math.max(500, +v.stepGoal || 8000);
       d.settings.cupSize = Math.max(50, +v.cupSize || 250);
+      if (wg !== d.settings.weightGoal) {
+        d.settings.weightGoal = wg;
+        d.settings.weightGoalStart = wg != null ? latestWeightKg(d) : null;
+      }
     });
     toast('Metas atualizadas');
     onClose();
@@ -431,6 +436,10 @@ export function GoalsSheet({ onClose }) {
       <label className="field"><span>Meta de água (ml)</span><input className="input" type="number" step="250" value={v.waterGoal} onChange={set('waterGoal')} /></label>
       <label className="field"><span>Tamanho do copo (ml)</span><input className="input" type="number" step="50" value={v.cupSize} onChange={set('cupSize')} /></label>
       <label className="field"><span>Meta de passos</span><input className="input" type="number" step="500" value={v.stepGoal} onChange={set('stepGoal')} /></label>
+      <label className="field">
+        <span>Meta de peso (kg · opcional, maior ou menor que o atual)</span>
+        <input className="input" type="number" inputMode="decimal" step="0.1" placeholder="Ex.: 65 ou 82" value={v.weightGoal} onChange={set('weightGoal')} />
+      </label>
       <button className="btn block" onClick={save}>Salvar metas</button>
     </Sheet>
   );

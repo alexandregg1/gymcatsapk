@@ -8,7 +8,8 @@ const THEME_KEY = 'gymcats:theme';
 const dataKey = (id) => `gymcats:data:${id}`;
 
 export const AVATARS = ['cat-dumbbell.png', 'cat-clipboard.png', 'cat-yogamat.png'];
-export const avatarUrl = (a) => `./assets/avatars/${a || AVATARS[0]}`;
+export const isCustomAvatar = (a) => typeof a === 'string' && (a.startsWith('data:') || a.startsWith('http'));
+export const avatarUrl = (a) => (isCustomAvatar(a) ? a : `./assets/avatars/${a || AVATARS[0]}`);
 
 export const MEALS = [
   { key: 'breakfast', label: 'Café da manhã', icon: '☕' },
@@ -25,6 +26,9 @@ export const defaultData = () => ({
     stepGoal: 8000,
     cupSize: 250,
     weightKg: 70,
+    weightGoal: null,
+    weightGoalStart: null,
+    galleryPermission: null, // 'full' | 'limited' | 'none' | null
     groqApiKey: '',
     notifications: {
       enabled: false,
@@ -45,6 +49,8 @@ export const defaultData = () => ({
   steps: {},
   meals: {},
   measurements: [],
+  favoriteExercises: [],
+  customExercises: [],
   notifLog: {},
   activeSession: null,
 });
@@ -198,11 +204,27 @@ export const useStore = () => useContext(StoreCtx);
 
 /* ---------- Seletores / cálculos derivados ---------- */
 
-export const trainedDays = (logs) => new Set(logs.map((l) => l.date));
+export const trainedDays = (logs) => new Set((logs || []).map((l) => l.date));
 
-/** Sequência de dias consecutivos treinados (se hoje ainda não treinou, conta até ontem) */
-export function computeStreak(logs) {
-  const days = trainedDays(logs);
+/** Todos os dias em que o usuário registrou qualquer ação no GymCats (treino, cardio, nutrição, água, passos ou medidas) */
+export function activeDays(data) {
+  const days = new Set();
+  if (!data) return days;
+  if (Array.isArray(data)) return trainedDays(data);
+  for (const l of data.logs || []) if (l?.date) days.add(l.date);
+  for (const c of data.cardioLogs || []) if (c?.date) days.add(c.date);
+  for (const m of data.measurements || []) if (m?.date) days.add(m.date);
+  for (const [k, ml] of Object.entries(data.water || {})) if (+ml > 0) days.add(k);
+  for (const [k, st] of Object.entries(data.steps || {})) if (+st > 0) days.add(k);
+  for (const [k, mealMap] of Object.entries(data.meals || {})) {
+    if (mealMap && Object.values(mealMap).some((arr) => Array.isArray(arr) && arr.length > 0)) days.add(k);
+  }
+  return days;
+}
+
+/** Sequência de dias consecutivos com qualquer atividade no GymCats (se hoje ainda não registrou, conta até ontem) */
+export function computeStreak(dataOrLogs) {
+  const days = activeDays(dataOrLogs);
   let d = new Date();
   if (!days.has(toKey(d))) d = addDays(d, -1);
   let n = 0;
