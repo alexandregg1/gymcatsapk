@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { useStore, computeStreak, avatarUrl } from '../lib/store.jsx';
+import { useStore, computeStreak, avatarUrl, isCustomAvatar } from '../lib/store.jsx';
 import { fmtLong } from '../lib/date.js';
 import { MUSCLES } from '../lib/muscles.js';
-import { buildShareText, formatDurationReadable, renderShareCardPng, workoutStats } from '../lib/shareCard.js';
+import { buildShareText, formatDurationReadable, preloadShareAssets, renderShareCardBase64, renderShareCardPng, workoutStats } from '../lib/shareCard.js';
 import { navigate } from '../lib/router.js';
 import MuscleMap from '../components/MuscleMap.jsx';
 import { Flame, IChevL, ICopy, IDownload, IShare } from '../components/Icons.jsx';
@@ -17,6 +17,11 @@ export default function WorkoutShare({ id }) {
   const [busy, setBusy] = useState(false);
 
   const log = (id ? data.logs.find((l) => l.id === id) : null) || data.logs[data.logs.length - 1];
+
+  useEffect(() => {
+    if (log) preloadShareAssets(log, user);
+  }, [log, user]);
+
   if (!log) {
     return (
       <div className="card empty" style={{ marginTop: 40 }}>
@@ -27,37 +32,30 @@ export default function WorkoutShare({ id }) {
     );
   }
 
-  const streak = computeStreak(data.logs);
+  const streak = computeStreak(data);
   const { muscleCounts, muscles, sets, volume } = workoutStats(log);
 
   const downloadBlob = (blob) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gymcats-${log.date}.png`;
+    a.download = `gymcats-${log.date}.jpg`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const blobToBase64 = (blob) =>
-    new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result).split(',')[1]);
-      r.onerror = reject;
-      r.readAsDataURL(blob);
-    });
-
   const handleShare = async () => {
     setBusy(true);
     try {
-      const blob = await renderShareCardPng({ log, user, streak, theme: cardTheme });
       const text = buildShareText(log, streak);
       if (Capacitor.isNativePlatform()) {
-        const path = `gymcats-${log.date}-${Date.now()}.png`;
-        const saved = await Filesystem.writeFile({ path, data: await blobToBase64(blob), directory: Directory.Cache });
+        const { base64, ext } = await renderShareCardBase64({ log, user, streak, theme: cardTheme });
+        const path = `gymcats-share.${ext}`;
+        const saved = await Filesystem.writeFile({ path, data: base64, directory: Directory.Cache });
         await Share.share({ title: `GymCats · ${log.name}`, text, files: [saved.uri], dialogTitle: 'Compartilhar treino' });
       } else {
-        const file = new File([blob], `gymcats-${log.date}.png`, { type: 'image/png' });
+        const blob = await renderShareCardPng({ log, user, streak, theme: cardTheme });
+        const file = new File([blob], `gymcats-${log.date}.jpg`, { type: 'image/jpeg' });
         if (navigator.share && navigator.canShare?.({ files: [file] })) {
           await navigator.share({ title: `GymCats · ${log.name}`, text, files: [file] });
         } else {
@@ -76,7 +74,7 @@ export default function WorkoutShare({ id }) {
     try {
       const blob = await renderShareCardPng({ log, user, streak, theme: cardTheme });
       downloadBlob(blob);
-      toast('Imagem PNG baixada!');
+      toast('Imagem baixada!');
     } catch {
       toast('Erro ao gerar imagem');
     }
@@ -167,7 +165,7 @@ export default function WorkoutShare({ id }) {
 
         <div className="row between">
           <div className="row" style={{ gap: 8 }}>
-            <img className="pixel" src={avatarUrl(user.avatar)} alt="" style={{ width: 28, height: 28, borderRadius: '50%' }} />
+            <img className={isCustomAvatar(user.avatar) ? '' : 'pixel'} src={avatarUrl(user.avatar)} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} />
             <b className="small">{user.name}</b>
           </div>
           <span className="sc-muted tiny">gymcats 🐾</span>
@@ -179,7 +177,7 @@ export default function WorkoutShare({ id }) {
         <IShare width="18" height="18" /> {busy ? 'Gerando imagem…' : 'Compartilhar treino'}
       </button>
       <div className="grid2" style={{ marginBottom: 12 }}>
-        <button className="btn ghost" onClick={handleDownload} disabled={busy}><IDownload width="16" height="16" /> Baixar PNG</button>
+        <button className="btn ghost" onClick={handleDownload} disabled={busy}><IDownload width="16" height="16" /> Baixar imagem</button>
         <button className="btn outline" onClick={handleCopy}><ICopy width="16" height="16" /> Copiar texto</button>
       </div>
       <button className="btn outline block" onClick={() => navigate('home')}>Ir para o início</button>

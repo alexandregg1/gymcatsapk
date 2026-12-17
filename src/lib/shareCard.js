@@ -1,15 +1,26 @@
-// Gera imagem PNG (1080x1350) do resumo de treino para compartilhamento
+// Gera imagem JPEG (1080x1350) do resumo de treino para compartilhamento rápido
 import { MUSCLES } from './muscles.js';
 import { fmtDuration, fmtLong } from './date.js';
+import { avatarUrl } from './store.jsx';
 
-const loadImg = (src) =>
-  new Promise((resolve) => {
+const imgCache = new Map();
+
+const loadImg = (src) => {
+  if (!src) return Promise.resolve(null);
+  if (imgCache.has(src)) return imgCache.get(src);
+  const p = new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onerror = () => {
+      imgCache.delete(src);
+      resolve(null);
+    };
     img.src = src;
   });
+  imgCache.set(src, p);
+  return p;
+};
 
 const roundRect = (ctx, x, y, w, h, r) => {
   ctx.beginPath();
@@ -25,17 +36,17 @@ const PALETTES = {
   purple: {
     bg1: '#5b2ee8', bg2: '#231347', card: 'rgba(255,255,255,0.10)', cardBorder: 'rgba(255,255,255,0.16)',
     text: '#ffffff', muted: 'rgba(255,255,255,0.75)', accent: '#d1baff', tagBg: 'rgba(255,255,255,0.16)', tagText: '#ffffff',
-    modelFilter: 'brightness(1.7)',
+    lightModel: true,
   },
   dark: {
     bg1: '#181422', bg2: '#0f0c16', card: '#231e30', cardBorder: '#352e47',
     text: '#f4f0fc', muted: '#a59cb8', accent: '#a88bff', tagBg: '#2f254a', tagText: '#cbb8ff',
-    modelFilter: 'brightness(1.6)',
+    lightModel: true,
   },
   light: {
     bg1: '#f6f3fc', bg2: '#eae3f8', card: '#ffffff', cardBorder: '#e2daf2',
     text: '#1c1726', muted: '#6b647d', accent: '#7c4dff', tagBg: '#ede7ff', tagText: '#6a3df0',
-    modelFilter: 'none',
+    lightModel: false,
   },
 };
 
@@ -82,15 +93,53 @@ export function buildShareText(log, streak) {
   return lines.join('\n');
 }
 
-export async function renderShareCardPng({ log, user, streak, theme = 'purple' }) {
+function collectAssetUrls(log, user) {
+  const { muscleCounts } = workoutStats(log);
+  const layerKeys = Object.entries(MUSCLES)
+    .filter(([k, m]) => m.img && muscleCounts[k])
+    .map(([k, m]) => [k, `./assets/anatomy/${m.img}`]);
+  return {
+    logo: './assets/logo-gymcat.png',
+    frontBase: './assets/anatomy/front_model.png',
+    backBase: './assets/anatomy/back_model.png',
+    avatar: avatarUrl(user?.avatar),
+    layerKeys,
+  };
+}
+
+/** Pré-carrega em paralelo todos os assets da imagem assim que a tela de compartilhamento abre */
+export function preloadShareAssets(log, user) {
+  if (!log) return;
+  const { logo, frontBase, backBase, avatar, layerKeys } = collectAssetUrls(log, user);
+  Promise.all([
+    loadImg(logo),
+    loadImg(frontBase),
+    loadImg(backBase),
+    loadImg(avatar),
+    ...layerKeys.map(([, src]) => loadImg(src)),
+  ]).catch(() => {});
+}
+
+async function renderShareCanvas({ log, user, streak, theme = 'purple' }) {
   const W = 1080;
   const H = 1350;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const pal = PALETTES[theme] || PALETTES.purple;
   const { muscleCounts, muscles, sets, volume } = workoutStats(log);
+
+  // Carrega TODAS as imagens em paralelo (e aproveita o cache em memória)
+  const urls = collectAssetUrls(log, user);
+  const [logo, frontBase, backBase, av, ...layerImgs] = await Promise.all([
+    loadImg(urls.logo),
+    loadImg(urls.frontBase),
+    loadImg(urls.backBase),
+    loadImg(urls.avatar),
+    ...urls.layerKeys.map(([, src]) => loadImg(src)),
+  ]);
+  const layerMap = Object.fromEntries(urls.layerKeys.map(([k], i) => [k, layerImgs[i]]));
 
   // Fundo com gradiente
   const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -106,10 +155,9 @@ export async function renderShareCardPng({ log, user, streak, theme = 'purple' }
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
-  const P = 64; // margem lateral
+  const P = 64;
 
   // Cabeçalho: logo + sequência
-  const logo = await loadImg('./assets/logo-gymcat.png');
   if (logo) {
     const lh = 76;
     const lw = (logo.width / logo.height) * lh;
@@ -168,25 +216,27 @@ export async function renderShareCardPng({ log, user, streak, theme = 'purple' }
   ctx.fillStyle = pal.muted;
   ctx.fillText('MÚSCULOS ALVO', P + 28, mapTop + 46);
 
-  // Carrega imagens da anatomia
   const maxC = Math.max(1, ...Object.entries(muscleCounts).filter(([k]) => k !== 'other').map(([, v]) => v));
-  const [frontBase, backBase] = await Promise.all([
-    loadImg('./assets/anatomy/front_model.png'),
-    loadImg('./assets/anatomy/back_model.png'),
-  ]);
 
-  const drawBody = async (baseImg, side, cx) => {
+  const drawBody = (baseImg, side, cx) => {
     const size = 300;
     const x = cx - size / 2;
     const y = mapTop + 62;
-    ctx.save();
-    ctx.filter = pal.modelFilter;
-    ctx.globalAlpha = 0.85;
-    if (baseImg) ctx.drawImage(baseImg, x, y, size, size);
-    ctx.restore();
+    if (baseImg) {
+      ctx.save();
+      // Evita ctx.filter (lento em Skia/Android WebView): usa composição simples com alpha
+      ctx.globalAlpha = pal.lightModel ? 0.92 : 0.85;
+      ctx.drawImage(baseImg, x, y, size, size);
+      if (pal.lightModel) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.25;
+        ctx.drawImage(baseImg, x, y, size, size);
+      }
+      ctx.restore();
+    }
     for (const [k, m] of Object.entries(MUSCLES)) {
       if (m.side !== side || !muscleCounts[k]) continue;
-      const layer = await loadImg(`./assets/anatomy/${m.img}`);
+      const layer = layerMap[k];
       if (!layer) continue;
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.65 * (muscleCounts[k] / maxC);
@@ -194,8 +244,8 @@ export async function renderShareCardPng({ log, user, streak, theme = 'purple' }
       ctx.restore();
     }
   };
-  await drawBody(frontBase, 'front', P + 190);
-  await drawBody(backBase, 'back', P + 440);
+  drawBody(frontBase, 'front', P + 190);
+  drawBody(backBase, 'back', P + 440);
 
   // Lista de tags dos músculos à direita do mapa
   const tagX = P + 600;
@@ -251,9 +301,8 @@ export async function renderShareCardPng({ log, user, streak, theme = 'purple' }
     ctx.fillText(`+${log.exercises.length - maxRows} exercício(s)`, P + 28, exTop + exH - 22);
   }
 
-  // Rodapé com avatar e nome
+  // Rodapé com avatar (suporta avatares padrão e foto da galeria) e nome
   const footY = H - 72;
-  const av = await loadImg(`./assets/avatars/${user?.avatar || 'cat-dumbbell.png'}`);
   if (av) {
     ctx.save();
     ctx.beginPath();
@@ -270,5 +319,18 @@ export async function renderShareCardPng({ log, user, streak, theme = 'purple' }
   ctx.textAlign = 'right';
   ctx.fillText('gymcats 🐾', W - P, footY + 8);
 
-  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
+  return canvas;
+}
+
+/** Gera base64 JPEG direto (muito mais rápido no Android Capacitor: evita PNG pesado + FileReader) */
+export async function renderShareCardBase64(opts) {
+  const canvas = await renderShareCanvas(opts);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+  return { base64: dataUrl.split(',')[1], mime: 'image/jpeg', ext: 'jpg' };
+}
+
+/** Gera Blob JPEG otimizado para compartilhamento/download na Web */
+export async function renderShareCardPng(opts) {
+  const canvas = await renderShareCanvas(opts);
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.9));
 }
