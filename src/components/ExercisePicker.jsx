@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../lib/store.jsx';
 import { MUSCLES, MUSCLE_KEYS, EXERCISE_LIBRARY, guessMuscle } from '../lib/muscles.js';
-import { fetchExercisesByMuscle, searchExerciseDb } from '../lib/exercisedb.js';
+import { fetchExercisesByMuscle, searchExerciseDb, translateInstructions } from '../lib/exercisedb.js';
 import { Sheet, toast } from './UI.jsx';
 import { IChevL, IPlus, ICheck } from './Icons.jsx';
 
@@ -27,7 +27,24 @@ export default function ExercisePicker({ onClose, onSelect }) {
   const [newName, setNewName] = useState('');
   const [newMuscle, setNewMuscle] = useState('chest');
   const [preview, setPreview] = useState(null); // exercise detail modal (GIF + instructions)
+  const [previewSteps, setPreviewSteps] = useState({ items: [], loading: false });
   const [apiState, setApiState] = useState({ items: [], loading: false, error: false });
+
+  useEffect(() => {
+    if (!preview?.instructions?.length) {
+      setPreviewSteps({ items: [], loading: false });
+      return;
+    }
+    const ctrl = new AbortController();
+    setPreviewSteps({ items: preview.instructions, loading: true });
+    translateInstructions(preview.instructions, { signal: ctrl.signal })
+      .then((items) => setPreviewSteps({ items, loading: false }))
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setPreviewSteps({ items: preview.instructions, loading: false });
+      });
+    return () => ctrl.abort();
+  }, [preview]);
 
   const favorites = useMemo(() => new Set(data.favoriteExercises || []), [data.favoriteExercises]);
   const customExercises = useMemo(() => data.customExercises || [], [data.customExercises]);
@@ -181,9 +198,12 @@ export default function ExercisePicker({ onClose, onSelect }) {
         </div>
         {preview.instructions?.length > 0 && (
           <div style={{ marginBottom: 14 }}>
-            <div className="small muted" style={{ fontWeight: 700, marginBottom: 6 }}>Execução (ExerciseDB)</div>
+            <div className="row between small muted" style={{ fontWeight: 700, marginBottom: 6 }}>
+              <span>Execução</span>
+              {previewSteps.loading && <span className="tiny">Traduzindo…</span>}
+            </div>
             <ol className="small muted" style={{ paddingLeft: 18, margin: 0 }}>
-              {preview.instructions.map((step, i) => (
+              {(previewSteps.items.length ? previewSteps.items : preview.instructions).map((step, i) => (
                 <li key={i} style={{ marginBottom: 5 }}>{step}</li>
               ))}
             </ol>
